@@ -97,9 +97,12 @@ class HellcardQol {
         int stateSize=64+pinPath.Length, stateRawSize=(stateSize+511)&~511;
         var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
         Put(b,SectionOffset+rawSize+64,pinPath);
-        // The stock score-to-experience multiplier is 0.25. QOL makes all
-        // card and artifact experience gains five times faster.
-        Put(b,0xabbcc0,new byte[]{0x00,0x00,0xa0,0x3f});
+        // Both result paths credit class unlock XP. The second also records unscaled score.
+        Branch(b,0x5f40ca,0x9f4cca,CodeVA+0x17a,0xe8);
+        b[0x5f40cf]=b[0x5f40d0]=0x90;
+        Branch(b,0x5f40d3,0x9f4cd3,CodeVA+0x17a,0xe8);
+        b[0x5f40d8]=b[0x5f40d9]=0x90;
+        Branch(b,0x3f1c90,0x7f2890,CodeVA+0x185,0xe8);
         // Keep the first min(count, 6) entries of the stock shuffled torment pool.
         const byte tormentRewardLimit=6;
         b[0x57ca71]=tormentRewardLimit;    // cmp ecx, 6

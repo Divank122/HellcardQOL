@@ -100,7 +100,7 @@ read_done:
 seed:
  push ebx
  push edi
- mov ebx,5
+ mov ebx,6
  call get_table
 seed_loop:
  cmp byte ptr [edi],0
@@ -119,9 +119,9 @@ set_floor:
 ensure_floor:
  mov byte ptr [esi+0x16c],1
  ; Highest selectable torment is one above the highest completed level.
- cmp dword ptr [esi+0x11c],11
+ cmp dword ptr [esi+0x11c],5
  jge floor_done
- mov eax,11
+ mov eax,5
  call target_ready
  mov [esi+0x11c],eax
  mov byte ptr [esi+0x170],1
@@ -177,5 +177,19 @@ get_table:
 get_pc:
  pop edi
  add edi,table-get_pc
+ ret
+; Scale the class unlock credit, keeping ECX as the original run score
+; for the caller's separate score counter.
+award_class_xp:
+ mov ecx,[esp+12]
+ imul eax,ecx,6
+ add [edi+4],eax
+ ret
+
+; The unlock sequence derives the starting XP from the newly saved total.
+class_xp_bar_start:
+ imul eax,dword ptr [ebp+0x10],6
+ neg eax
+ add eax,ecx
  ret
 table:

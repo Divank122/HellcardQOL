@@ -696,8 +696,8 @@ hand_input_destroyed:
  pop ecx
  jmp 0x543430
 
-; Submit one incoming voiceline to the local communication center. Its
-; normal queue resolves the balloon, language, class recording and volume.
+; Send one stock quick-chat line. The game handles local delivery in solo
+; play and sends the same line ID to other players in a multiplayer run.
 announce_blocked_card:
  mov eax, [ebx+8]
  test eax, eax
@@ -735,24 +735,21 @@ voice_gui_pc:
  mov ecx, [ecx+voice_gui_delta]
  test ecx, ecx
  jz announcement_done
- mov eax, [ecx+0x64]
- test eax, eax
+ cmp dword ptr [ecx+0x64], 0
  jz announcement_done
- ; MSVC variant case 8, as constructed by the stock SendVoiceline:
- ; character pointer, inline seven-character string, and variant tag.
- sub esp, 0x3c
- mov [esp], eax
- movq qword ptr [esp+4], xmm0
- mov dword ptr [esp+12], 0
- mov dword ptr [esp+16], 0
- mov dword ptr [esp+20], 7
- mov dword ptr [esp+24], 15
- mov byte ptr [esp+0x34], 8
- add ecx, 0x8c
- mov [esp+0x38], ecx
- lea ecx, [esp+0x38]
+ mov ecx, [ecx+0x8c]
+ test ecx, ecx
+ jz announcement_done
+ ; The communication menu passes a const std::string& to SendVoiceline.
+ ; These seven-byte IDs fit in the game's 16-byte inline buffer.
+ sub esp, 0x18
+ movups xmmword ptr [esp], xmm0
+ mov dword ptr [esp+16], 7
+ mov dword ptr [esp+20], 15
  mov edx, esp
- call 0x78b450
- add esp, 0x3c
+ push edx
+ mov eax, [ecx]
+ call dword ptr [eax+0x14]
+ add esp, 0x18
 announcement_done:
  ret

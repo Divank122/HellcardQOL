@@ -15,7 +15,7 @@ attach_red:
  call attach_pc
 attach_pc:
  pop edx
- add edx, 0x5df
+ add edx, 0x8df
  push edx
  call 0x836030
  ; Keep the extra sprite collapsed until the first hand validation.
@@ -51,7 +51,7 @@ select_resource:
  call path_pc
 path_pc:
  pop edx
- add edx, 0x58b
+ add edx, 0x88b
  mov [esp], edx
 resource_ready:
  mov dword ptr [ecx], 0
@@ -79,7 +79,7 @@ type_pc:
  pop edx
  lea ecx, [edx - 0x14a168]
  push ecx
- lea ecx, [edx + 0x540]
+ lea ecx, [edx + 0x840]
  push ecx
  mov ecx, esi
  call dword ptr [eax+0x30]
@@ -147,7 +147,7 @@ draw_pc:
  pop edx
  lea ecx, [edx - 0x14a20b]
  push ecx
- lea ecx, [edx + 0x49d]
+ lea ecx, [edx + 0x79d]
  push ecx
  mov ecx, ebx
  call dword ptr [eax+0x30]
@@ -181,10 +181,11 @@ draw_pc:
  ; The cost text renderer takes RGB with red in the high color byte.
  or dword ptr [ebx+0x148], 0x00ff5050
 draw_card:
- movss xmm1, [ebp-16]
- mov ecx, ebx
  push dword ptr [ebp+12]
  push dword ptr [ebp+8]
+ call offset_rejected_card
+ movss xmm1, [ebp-16]
+ mov ecx, ebx
  call stock_drawing
  mov ecx, [ebp-12]
  mov [ebx+0x148], ecx
@@ -267,9 +268,9 @@ draw_extra_cost:
  call extra_pc
 extra_pc:
  pop eax
- lea ecx, [eax - 0x14a35d]
+ lea ecx, [eax - 0x14a362]
  push ecx
- lea ecx, [eax + 0x34b]
+ lea ecx, [eax + 0x646]
  push ecx
  mov ecx, edi
  call dword ptr [edx+0x30]
@@ -357,9 +358,9 @@ color_extra_glyph:
  call glyph_pc
 glyph_pc:
  pop eax
- lea ecx, [eax - 0x14a44a]
+ lea ecx, [eax - 0x14a44f]
  push ecx
- lea ecx, [eax + 0x25e]
+ lea ecx, [eax + 0x559]
  push ecx
  mov ecx, [esi+0xc]
  call dword ptr [edx+0x30]
@@ -411,9 +412,9 @@ red_shadow:
  call shadow_pc
 shadow_pc:
  pop eax
- lea ecx, [eax - 0x14a4e4]
+ lea ecx, [eax - 0x14a4e9]
  push ecx
- lea ecx, [eax + 0x1c4]
+ lea ecx, [eax + 0x4bf]
  push ecx
  mov ecx, esi
  call dword ptr [edx+0x30]
@@ -427,6 +428,133 @@ shadow_ready:
  add esp, 16
  popad
  jmp 0x834dd7
+
+; The stock hand input exits here when a hovered card is unplayable.
+; Begin a visual drag only on the original primary-button press.
+rejected_card_input:
+ cmp byte ptr [eax+0x2b], 0
+ je rejected_press
+ jmp 0x72b0e1
+rejected_press:
+ mov eax, [ebp+0xc]
+ test byte ptr [eax+0x46], 2
+ jz rejected_done
+ pushad
+ call state_address
+ mov esi, edx
+ call drag_pc
+drag_pc:
+ pop ebx
+ mov ecx, [ebx - 0x15eb64]
+ test ecx, ecx
+ jz rejected_restore
+ cmp byte ptr [ecx+0x1f0], 0
+ jne rejected_restore
+ cmp dword ptr [esi+0x20], 0
+ jne drag_proc_ready
+ lea eax, [ebx + 0x498]
+ push eax
+ call dword ptr [ebx - 0x3596b8]
+ test eax, eax
+ jz rejected_restore
+ lea ecx, [ebx + 0x4a8]
+ push ecx
+ push eax
+ call dword ptr [ebx - 0x3597f0]
+ test eax, eax
+ jz rejected_restore
+ mov [esi+0x20], eax
+ mov ecx, [ebx - 0x15eb64]
+drag_proc_ready:
+ mov [esi+8], edi
+ mov eax, [ecx+0x1d8]
+ mov [esi+0xc], eax
+ mov eax, [ecx+0x1dc]
+ mov [esi+0x10], eax
+ mov dword ptr [esi+0x14], 0
+ mov dword ptr [esi+0x18], 0
+ mov byte ptr [esi+0x1c], 0
+ mov byte ptr [ecx+0x1f0], 1
+rejected_restore:
+ popad
+rejected_done:
+ jmp 0x72b120
+
+; Shift only the draw coordinates. The gameplay hand and hit targets
+; remain owned by the stock input logic.
+offset_rejected_card:
+ pushad
+ call state_address
+ mov esi, edx
+ cmp [esi+8], ebx
+ jne drag_draw_done
+ cmp byte ptr [esi+0x1c], 0
+ jne ease_drag_back
+ push 1
+ call dword ptr [esi+0x20]
+ test ax, 0x8000
+ jz begin_drag_return
+ call cursor_pc
+cursor_pc:
+ pop edx
+ mov eax, [edx - 0x15ec05]
+ test eax, eax
+ jz begin_drag_return
+ mov ecx, [eax+0x1d8]
+ sub ecx, [esi+0xc]
+ mov edx, [eax+0x1dc]
+ sub edx, [esi+0x10]
+ cvtsi2ss xmm0, ecx
+ cvtsi2ss xmm1, edx
+ movaps xmm2, xmm0
+ mulss xmm2, xmm0
+ movaps xmm3, xmm1
+ mulss xmm3, xmm1
+ addss xmm2, xmm3
+ mov eax, 0x46440000
+ movd xmm3, eax
+ comiss xmm2, xmm3
+ ja begin_drag_return
+ movss [esi+0x14], xmm0
+ movss [esi+0x18], xmm1
+ jmp apply_drag_offset
+begin_drag_return:
+ mov byte ptr [esi+0x1c], 1
+ease_drag_back:
+ ; Return with exponential easing, using the card's original frame delta.
+ movss xmm2, [ebp-16]
+ mov eax, 0x41900000
+ movd xmm3, eax
+ mulss xmm2, xmm3
+ mov eax, 0x3f800000
+ movd xmm3, eax
+ minss xmm2, xmm3
+ subss xmm3, xmm2
+ movss xmm0, [esi+0x14]
+ movss xmm1, [esi+0x18]
+ mulss xmm0, xmm3
+ mulss xmm1, xmm3
+ movss [esi+0x14], xmm0
+ movss [esi+0x18], xmm1
+ mulss xmm0, xmm0
+ mulss xmm1, xmm1
+ addss xmm0, xmm1
+ mov eax, 0x3f000000
+ movd xmm1, eax
+ comiss xmm0, xmm1
+ ja apply_drag_offset
+ mov dword ptr [esi+8], 0
+ jmp drag_draw_done
+apply_drag_offset:
+ movss xmm0, [esp+36]
+ addss xmm0, [esi+0x14]
+ movss [esp+36], xmm0
+ movss xmm1, [esp+40]
+ addss xmm1, [esi+0x18]
+ movss [esp+40], xmm1
+drag_draw_done:
+ popad
+ ret
 
 ; Keep the shortage mask in the caller's scope. Intermediate native
 ; callbacks may overwrite EDX on their way back to the hand updater.
@@ -468,7 +596,7 @@ check_displayed_parts:
  call combine_pc
 combine_pc:
  pop edx
- sub edx, 0x15456f
+ sub edx, 0x154715
  push edx
  push 0
  call dword ptr [eax+0x30]
@@ -479,7 +607,7 @@ combine_pc:
  call cast_pc
 cast_pc:
  pop edx
- sub edx, 0x154589
+ sub edx, 0x15472f
  push edx
  call dword ptr [eax]
  test eax, eax
@@ -510,5 +638,5 @@ state_address:
  call state_pc
 state_pc:
  pop edx
- add edx, 0x6ee
+ add edx, 0x548
  ret

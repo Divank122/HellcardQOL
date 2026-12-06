@@ -83,10 +83,14 @@ class HellcardQol {
         section.Add(0);
         section.AddRange(new byte[0x400-section.Count]);
         section.AddRange(Resource("hand_feedback.bin"));
-        section.AddRange(new byte[0xa00-section.Count]);
+        section.AddRange(new byte[0xd00-section.Count]);
         section.AddRange(Bytes("qol_red_glow"));
-        section.AddRange(new byte[0xa10-section.Count]);
+        section.AddRange(new byte[0xd10-section.Count]);
         section.AddRange(Bytes(AlertAsset));section.Add(0);
+        section.AddRange(new byte[0xd30-section.Count]);
+        section.AddRange(Bytes("user32.dll"));section.Add(0);
+        section.AddRange(new byte[0xd40-section.Count]);
+        section.AddRange(Bytes("GetAsyncKeyState"));section.Add(0);
         int rawSize=(section.Count+511)&~511;
         const int stateRawSize=512;
         var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
@@ -97,7 +101,7 @@ class HellcardQol {
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The scoped affordability result lives on a separate writable page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,8);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,36);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
@@ -115,19 +119,20 @@ class HellcardQol {
         Branch(b,0x4035bb,0x8041bb,CodeVA+0x532,0xe9);
         Branch(b,0x5b5160,0x9b5d60,CodeVA+0x54c,0xe9);
         b[0x5b5165]=0x90;
-        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x624,0xe9);
-        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x64b,0xe9);
-        Branch(b,0x30b390,0x70bf90,CodeVA+0x65d,0xe9);
-        Branch(b,0x30b456,0x70c056,CodeVA+0x678,0xe9);
-        Branch(b,0x30b49c,0x70c09c,CodeVA+0x68d,0xe9);
-        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x69d,0xe9);
-        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x6a9,0xe9);
-        Branch(b,0x5b3766,0x9b4366,CodeVA+0x6f7,0xe9);
-        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x70e,0xe9);
-        Branch(b,0x4353e7,0x835fe7,CodeVA+0x72b,0xe9);
+        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x629,0xe9);
+        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x650,0xe9);
+        Branch(b,0x30b390,0x70bf90,CodeVA+0x662,0xe9);
+        Branch(b,0x30b456,0x70c056,CodeVA+0x67d,0xe9);
+        Branch(b,0x30b49c,0x70c09c,CodeVA+0x692,0xe9);
+        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x6a2,0xe9);
+        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x6ae,0xe9);
+        Branch(b,0x5b3766,0x9b4366,CodeVA+0x6fc,0xe9);
+        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x713,0xe9);
+        Branch(b,0x4353e7,0x835fe7,CodeVA+0x730,0xe9);
         b[0x5b8905]=0x30;
-        Branch(b,0x5b8934,0x9b9534,CodeVA+0x794,0xe9);
-        Branch(b,0x4341d0,0x834dd0,CodeVA+0x824,0xe9);
+        Branch(b,0x5b8934,0x9b9534,CodeVA+0x799,0xe9);
+        Branch(b,0x4341d0,0x834dd0,CodeVA+0x829,0xe9);
+        Branch(b,0x32a4db,0x72b0db,CodeVA+0x873,0xe9);
         return b;
     }
     static string Game() {

@@ -81,6 +81,8 @@ class HellcardQol {
         using(var m=new MemoryStream()) {s.CopyTo(m);section.AddRange(m.ToArray());}
         foreach(int i in order) {section.Add((byte)Points[i]);section.Add((byte)Names[i].Length);section.AddRange(Bytes(Names[i]));section.Add(0);}
         section.Add(0);
+        section.AddRange(new byte[0x2b0-section.Count]);
+        section.AddRange(Resource("fullscreen.bin"));
         section.AddRange(new byte[0x400-section.Count]);
         section.AddRange(Resource("hand_feedback.bin"));
         section.AddRange(new byte[0xbc0-section.Count]);
@@ -97,6 +99,11 @@ class HellcardQol {
         int stateSize=64+pinPath.Length, stateRawSize=(stateSize+511)&~511;
         var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
         Put(b,SectionOffset+rawSize+64,pinPath);
+        // Select the monitor before resetting D3D, then use its bounds for
+        // both the borderless presentation and the native game window.
+        Branch(b,0x127be9,0x5287e9,CodeVA+0x2e9,0xe8);
+        Branch(b,0x1b5ede,0x5b6ade,CodeVA+0x312,0xe9);
+        Branch(b,0x1a1279,0x5a1e79,CodeVA+0x353,0xe9);
         // Both result paths credit class unlock XP. The second also records unscaled score.
         Branch(b,0x5f40ca,0x9f4cca,CodeVA+0x17a,0xe8);
         b[0x5f40cf]=b[0x5f40d0]=0x90;

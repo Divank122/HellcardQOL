@@ -93,6 +93,11 @@ class HellcardQol {
         // The stock score-to-experience multiplier is 0.25. QOL makes all
         // card and artifact experience gains five times faster.
         Put(b,0xabbcc0,new byte[]{0x00,0x00,0xa0,0x3f});
+        // Keep the first min(count, 6) entries of the stock shuffled torment pool.
+        const byte tormentRewardLimit=6;
+        b[0x57ca71]=tormentRewardLimit;    // cmp ecx, 6
+        b[0x57ca73]=0x3f;                 // jbe 0x97d6b3: use the existing end, even if empty
+        b[0x57ca76]=tormentRewardLimit*4; // lea edi, [edx + 6 * sizeof(pointer)]
         // Add a read/execute-only section without modifying any existing section layout.
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);

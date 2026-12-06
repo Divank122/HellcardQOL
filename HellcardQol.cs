@@ -116,6 +116,8 @@ class HellcardQol {
         Branch(b,0x593218,0x993e18,CodeVA+0x9e,0xe9);
         Array.Clear(b,0xab4c34,16);Put(b,0xab4c34,Bytes(ProfileFolder));
         Put(b,0xaa297c,Bytes("qol_memstr"));
+        // Once a monster passes the native hover checks, show its tooltip this frame.
+        Put(b,0x6130b1,new byte[]{0x90,0x90}); // skip the delay branch (jb 0xa13d2a)
         // The dungeon camera updates the same projection used for drawing and picking.
         Branch(b,0x54e801,0x94f401,CodeVA+0xbc0,0xe8);
         b[0x54e806]=0x90;

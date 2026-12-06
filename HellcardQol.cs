@@ -83,6 +83,8 @@ class HellcardQol {
         section.Add(0);
         section.AddRange(new byte[0x400-section.Count]);
         section.AddRange(Resource("hand_feedback.bin"));
+        section.AddRange(new byte[0xbc0-section.Count]);
+        section.AddRange(Resource("camera.bin"));
         section.AddRange(new byte[0xe00-section.Count]);
         section.AddRange(Bytes("qol_red_glow"));
         section.AddRange(new byte[0xe10-section.Count]);
@@ -102,7 +104,7 @@ class HellcardQol {
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The affordability check and mouse gesture share a UI-thread data page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,32);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,48);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
@@ -114,6 +116,10 @@ class HellcardQol {
         Branch(b,0x593218,0x993e18,CodeVA+0x9e,0xe9);
         Array.Clear(b,0xab4c34,16);Put(b,0xab4c34,Bytes(ProfileFolder));
         Put(b,0xaa297c,Bytes("qol_memstr"));
+        // The dungeon camera updates the same projection used for drawing and picking.
+        Branch(b,0x54e801,0x94f401,CodeVA+0xbc0,0xe8);
+        b[0x54e806]=0x90;
+        Branch(b,0x54ea21,0x94f621,CodeVA+0xbc2,0xe8);
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
         Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
         Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);

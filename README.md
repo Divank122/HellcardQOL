@@ -4,6 +4,8 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 
 ## 功能
 
+- **战场镜头**：战斗中按住 Ctrl 并向下滚动滚轮可拉远，向上滚动可拉近，按 Home 恢复原版视野。最远档根据房间边界和当前窗口大小自动取景，为底部手牌预留空间。
+
 - **苦痛模式**：首次初始化模组存档时，至少解锁到苦痛等级 5，并额外解锁最多 5 个随机苦痛选项，已解锁的选项不会重复计算。成功通关苦痛模式时，苦痛等级上限提高 6 级，直至游戏上限，并按需补发苦痛选项。
 - **苦痛随机奖励**：结算触发随机苦痛奖励时，从符合条件且尚未解锁的选项中随机获取最多 6 个，每个选项只抽取一次。剩余候选不足 6 个时全部获得。
 - **角色内容解锁**：用于解锁卡牌和遗物的结算经验为原版的 5 倍。
@@ -32,7 +34,7 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 仓库包含 C# 启动器和预编译的汇编模块。用 Windows PowerShell 在仓库根目录执行下方命令，生成可分发的 `Hell Card QOL.exe`。
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug HellcardQol.cs
+& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug HellcardQol.cs
 ```
 
-修改 `victory.asm` 或 `hand_feedback.asm` 后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。
+修改 `victory.asm`、`hand_feedback.asm` 或 `camera.asm` 后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。

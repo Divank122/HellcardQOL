@@ -85,13 +85,18 @@ class HellcardQol {
         section.AddRange(Resource("hand_feedback.bin"));
         section.AddRange(new byte[0xbc0-section.Count]);
         section.AddRange(Resource("camera.bin"));
-        section.AddRange(new byte[0xe00-section.Count]);
+        section.AddRange(new byte[0xe30-section.Count]);
         section.AddRange(Bytes("qol_red_glow"));
-        section.AddRange(new byte[0xe10-section.Count]);
+        section.AddRange(new byte[0xe40-section.Count]);
         section.AddRange(Bytes(AlertAsset));section.Add(0);
+        section.AddRange(new byte[0xe80-section.Count]);
+        section.AddRange(Resource("battle_input.bin"));
         int rawSize=(section.Count+511)&~511;
-        const int stateRawSize=512;
+        var pinFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ProfileFolder,"monster-outline.on");
+        byte[] pinPath=Encoding.Unicode.GetBytes(pinFile+"\0");
+        int stateSize=64+pinPath.Length, stateRawSize=(stateSize+511)&~511;
         var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
+        Put(b,SectionOffset+rawSize+64,pinPath);
         // The stock score-to-experience multiplier is 0.25. QOL makes all
         // card and artifact experience gains five times faster.
         Put(b,0xabbcc0,new byte[]{0x00,0x00,0xa0,0x3f});
@@ -104,11 +109,11 @@ class HellcardQol {
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The affordability check and mouse gesture share a UI-thread data page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,48);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,stateSize);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
-        Int(b,0x190+56,CodeVA-0x400000+8192);Int(b,0x190+64,0);
+        Int(b,0x190+56,CodeVA-0x400000+4096+((stateSize+4095)&~4095));Int(b,0x190+64,0);
         // Original setter and dirty flag are retained. The helper returns ZF when no award is due.
         Branch(b,0x549838,0x94a438,CodeVA,0xe8);Put(b,0x54983d,new byte[]{0x74,0x1a,0x90});
         b[0x592ed2]=9;b[0x592eee]=9;
@@ -121,7 +126,13 @@ class HellcardQol {
         // The dungeon camera updates the same projection used for drawing and picking.
         Branch(b,0x54e801,0x94f401,CodeVA+0xbc0,0xe8);
         b[0x54e806]=0x90;
-        Branch(b,0x54ea21,0x94f621,CodeVA+0xbc2,0xe8);
+        Branch(b,0x54ea1c,0x94f61c,CodeVA+0xbc2,0xe8);
+        Branch(b,0x54e7d8,0x94f3d8,CodeVA+0xe87,0xe9);
+        Branch(b,0x54e78f,0x94f38f,CodeVA+0xe80,0xe8);
+        b[0x54e794]=b[0x54e795]=0x90;
+        Branch(b,0x6131e7,0xa13de7,CodeVA+0xe82,0xe8);
+        // Keep the local ping input ready on each update, before testing the mouse.
+        Put(b,0x45838b,new byte[]{0xc7,0x47,0x04,5,0,0,0,0x90,0x90,0x90});
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
         Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
         Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);

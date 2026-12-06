@@ -109,50 +109,74 @@ write_scale:
  mov dl, [eax+0xdc]               ; displaced native middle-button read
  ret
 
-; EAX points to the native pan result. Center each axis once its entire
-; room extent fits. The native clamp assumes the viewport fits in the room.
+; Clamp an absolute target, including the space-bar target, using the actual
+; projection. The stock clamp infers movement from last frame's camera center.
 center_wide_axes:
+ push ecx
  call zoom_state
  cmp dword ptr [ecx], 0
- jle return_position
+ pop ecx
+ jle stock_clamp
  movss xmm0, [edi+0x154]
  mulss xmm0, [edi+0x158]
- xorps xmm1, xmm1
- comiss xmm0, xmm1
- jbe return_position
+ xorps xmm3, xmm3
+ comiss xmm0, xmm3
+ jbe stock_clamp
+ mov eax, [esp+4]
  mov edx, 0x3f000000
  movd xmm5, edx
  movss xmm1, [edi+0x140]
  subss xmm1, [edi+0x138]
  divss xmm1, xmm0
- movss xmm2, [esi+0x38]
- subss xmm2, [esi+0x30]
- comiss xmm1, xmm2
- jb center_y
+ mulss xmm1, xmm5
+ movss xmm2, [esi+0x30]
+ addss xmm2, xmm1
+ movss xmm3, [esi+0x38]
+ subss xmm3, xmm1
+ movss xmm4, [esp+8]
+ comiss xmm3, xmm2
+ jb center_x
+ maxss xmm4, xmm2
+ minss xmm4, xmm3
+ jmp store_x
+center_x:
+ addss xmm2, xmm3
  mulss xmm2, xmm5
- addss xmm2, [esi+0x30]
- movss [eax], xmm2
-center_y:
+ movaps xmm4, xmm2
+store_x:
+ movss [eax], xmm4
  movss xmm1, [edi+0x144]
  subss xmm1, [edi+0x13c]
  divss xmm1, xmm0
- movss xmm2, [esi+0x3c]
- subss xmm2, [esi+0x34]
- comiss xmm1, xmm2
- jb return_position
- movaps xmm3, xmm1
- subss xmm3, xmm2
- mulss xmm3, xmm5
- mov edx, 0x3dcccccd
- movd xmm4, edx
- mulss xmm1, xmm4
- minss xmm3, xmm1
- mulss xmm2, xmm5
- addss xmm2, [esi+0x34]
+ mulss xmm1, xmm5
+ movss xmm2, [esi+0x34]
+ addss xmm2, xmm1
+ movss xmm3, [esi+0x3c]
+ subss xmm3, xmm1
+ movss xmm6, [edi+0xd8]
+ movss xmm4, [esp+12]
+ comiss xmm3, xmm2
+ jb centered_y
+ mulss xmm2, xmm6
+ mulss xmm3, xmm6
+ maxss xmm4, xmm2
+ minss xmm4, xmm3
+ jmp store_y
+centered_y:
+ ; Shift the centered room upward by at most the empty margin below it.
+ movaps xmm4, xmm2
+ subss xmm4, xmm3
+ mulss xmm4, xmm5
+ mov edx, 0x3e4ccccd
+ movd xmm0, edx
+ mulss xmm1, xmm0
+ minss xmm4, xmm1
  addss xmm2, xmm3
- mulss xmm2, [edi+0xd8]
- movss [eax+4], xmm2
-return_position:
- mov ecx, [eax]
- mov eax, [eax+4]
- ret
+ mulss xmm2, xmm5
+ addss xmm4, xmm2
+ mulss xmm4, xmm6
+store_y:
+ movss [eax+4], xmm4
+ ret 0x1c
+stock_clamp:
+ jmp 0x94fab0

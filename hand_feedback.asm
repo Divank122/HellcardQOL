@@ -16,7 +16,7 @@ attach_red:
  call attach_pc
 attach_pc:
  pop edx
- .set red_name_delta, 0x10c9e00-attach_pc
+ .set red_name_delta, 0x10c9e30-attach_pc
  add edx, red_name_delta
  push edx
  call 0x836030
@@ -50,7 +50,7 @@ select_resource:
  call path_pc
 path_pc:
  pop edx
- .set red_path_delta, 0x10c9e10-path_pc
+ .set red_path_delta, 0x10c9e40-path_pc
  add edx, red_path_delta
  mov [esp], edx
 resource_ready:
@@ -429,7 +429,7 @@ find_red_glow:
  call red_key_pc
 red_key_pc:
  pop edx
- .set red_key_delta, 0x10c9e00-red_key_pc
+ .set red_key_delta, 0x10c9e30-red_key_pc
  add edx, red_key_delta
 find_glow:
  push 1

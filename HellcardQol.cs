@@ -101,7 +101,7 @@ class HellcardQol {
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The scoped affordability result lives on a separate writable page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,36);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,44);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
@@ -132,7 +132,7 @@ class HellcardQol {
         b[0x5b8905]=0x30;
         Branch(b,0x5b8934,0x9b9534,CodeVA+0x799,0xe9);
         Branch(b,0x4341d0,0x834dd0,CodeVA+0x829,0xe9);
-        Branch(b,0x32a4db,0x72b0db,CodeVA+0x873,0xe9);
+        Branch(b,0x3fe571,0x7ff171,CodeVA+0x873,0xe9);
         return b;
     }
     static string Game() {

@@ -429,56 +429,139 @@ shadow_ready:
  popad
  jmp 0x834dd7
 
-; The stock hand input exits here when a hovered card is unplayable.
-; Begin a visual drag only on the original primary-button press.
-rejected_card_input:
- cmp byte ptr [eax+0x2b], 0
- je rejected_press
- jmp 0x72b0e1
-rejected_press:
- mov eax, [ebp+0xc]
- test byte ptr [eax+0x46], 2
- jz rejected_done
+; Sample the physical button on the battle hand tick. The native input
+; dispatcher can reject the press before a blocked card starts dragging.
+poll_rejected_drag:
  pushad
  call state_address
  mov esi, edx
  call drag_pc
 drag_pc:
  pop ebx
- mov ecx, [ebx - 0x15eb64]
- test ecx, ecx
- jz rejected_restore
- cmp byte ptr [ecx+0x1f0], 0
- jne rejected_restore
+ mov ebp, [ebx - 0x15eb4c]
+ test ebp, ebp
+ jz poll_done
+ mov eax, [esi+8]
+ test eax, eax
+ jz init_drag_proc
+ cmp [esi+0x28], edi
+ jne poll_done
+ mov ecx, [edi+0xcc]
+validate_drag_card:
+ cmp ecx, [edi+0xd0]
+ je discard_drag_state
+ cmp [ecx], eax
+ je init_drag_proc
+ add ecx, 4
+ jmp validate_drag_card
+discard_drag_state:
+ mov dword ptr [esi+8], 0
+init_drag_proc:
  cmp dword ptr [esi+0x20], 0
  jne drag_proc_ready
- lea eax, [ebx + 0x498]
+ lea eax, [ebx + 0x4b0]
  push eax
- call dword ptr [ebx - 0x3596b8]
+ call dword ptr [ebx - 0x3596a0]
  test eax, eax
- jz rejected_restore
- lea ecx, [ebx + 0x4a8]
+ jz poll_done
+ lea ecx, [ebx + 0x4c0]
  push ecx
  push eax
- call dword ptr [ebx - 0x3597f0]
+ call dword ptr [ebx - 0x3597d8]
  test eax, eax
- jz rejected_restore
+ jz poll_done
  mov [esi+0x20], eax
- mov ecx, [ebx - 0x15eb64]
 drag_proc_ready:
- mov [esi+8], edi
- mov eax, [ecx+0x1d8]
+ push 1
+ call dword ptr [esi+0x20]
+ movzx ecx, byte ptr [esi+0x24]
+ shr ax, 15
+ cmp al, cl
+ je poll_done
+ mov [esi+0x24], al
+ test al, al
+ jz drag_button_released
+ cmp dword ptr [esi+8], 0
+ je find_pressed_card
+ cmp byte ptr [esi+0x1c], 2
+ jne poll_done
+ mov byte ptr [esi+0x1c], 1
+ jmp poll_done
+drag_button_released:
+ cmp dword ptr [esi+8], 0
+ je poll_done
+ cmp byte ptr [esi+0x1c], 0
+ jne release_held_drag
+ mov byte ptr [esi+0x1c], 2
+ jmp poll_done
+release_held_drag:
+ cmp byte ptr [esi+0x1c], 3
+ jne poll_done
+ mov byte ptr [esi+0x1c], 1
+ jmp poll_done
+find_pressed_card:
+ mov eax, [edi+0xf0]
+ test eax, eax
+ jz select_from_hand
+ cmp dword ptr [eax+4], 0
+ jne poll_done
+select_from_hand:
+ mov ebx, [edi+0xd0]
+ cmp ebx, [edi+0xcc]
+ je poll_done
+hit_hand_card:
+ sub ebx, 4
+ mov ecx, [ebx]
+ test ecx, ecx
+ jz next_hand_card
+ cvtsi2ss xmm0, dword ptr [ebp+0x1dc]
+ cvtsi2ss xmm1, dword ptr [ebp+0x1d8]
+ subss xmm0, [edi+0x3c]
+ subss xmm1, [edi+0x38]
+ sub esp, 8
+ movss [esp+4], xmm0
+ movss [esp], xmm1
+ call 0x9b7e20
+ test al, al
+ jnz pressed_card_found
+next_hand_card:
+ cmp ebx, [edi+0xcc]
+ jne hit_hand_card
+ jmp poll_done
+pressed_card_found:
+ mov ecx, [ebx]
+ mov edx, [ecx]
+ push 1
+ call pressed_pc
+pressed_pc:
+ pop eax
+ lea ecx, [eax - 0x14a66f]
+ push ecx
+ lea ecx, [eax + 0x339]
+ push ecx
+ mov ecx, [ebx]
+ call dword ptr [edx+0x30]
+ test eax, eax
+ jz poll_done
+ cmp dword ptr [eax+0x44], 0
+ je poll_done
+ mov eax, [ebx]
+ mov [esi+8], eax
+ mov [esi+0x28], edi
+ mov eax, [ebp+0x1d8]
  mov [esi+0xc], eax
- mov eax, [ecx+0x1dc]
+ mov eax, [ebp+0x1dc]
  mov [esi+0x10], eax
  mov dword ptr [esi+0x14], 0
  mov dword ptr [esi+0x18], 0
  mov byte ptr [esi+0x1c], 0
- mov byte ptr [ecx+0x1f0], 1
-rejected_restore:
+poll_done:
  popad
-rejected_done:
- jmp 0x72b120
+ call poll_resume_pc
+poll_resume_pc:
+ pop ebx
+ mov ebx, [ebx - 0x15ece3]
+ jmp 0x7ff177
 
 ; Shift only the draw coordinates. The gameplay hand and hit targets
 ; remain owned by the stock input logic.
@@ -488,16 +571,12 @@ offset_rejected_card:
  mov esi, edx
  cmp [esi+8], ebx
  jne drag_draw_done
- cmp byte ptr [esi+0x1c], 0
- jne ease_drag_back
- push 1
- call dword ptr [esi+0x20]
- test ax, 0x8000
- jz begin_drag_return
+ cmp byte ptr [esi+0x1c], 1
+ je ease_drag_back
  call cursor_pc
 cursor_pc:
  pop edx
- mov eax, [edx - 0x15ec05]
+ mov eax, [edx - 0x15ed0b]
  test eax, eax
  jz begin_drag_return
  mov ecx, [eax+0x1d8]
@@ -515,6 +594,14 @@ cursor_pc:
  movd xmm3, eax
  comiss xmm2, xmm3
  ja begin_drag_return
+ cmp byte ptr [esi+0x1c], 0
+ jne store_drag_offset
+ mov eax, 0x42800000
+ movd xmm3, eax
+ comiss xmm2, xmm3
+ jbe store_drag_offset
+ mov byte ptr [esi+0x1c], 3
+store_drag_offset:
  movss [esi+0x14], xmm0
  movss [esi+0x18], xmm1
  jmp apply_drag_offset
@@ -596,7 +683,7 @@ check_displayed_parts:
  call combine_pc
 combine_pc:
  pop edx
- sub edx, 0x154715
+ sub edx, 0x154833
  push edx
  push 0
  call dword ptr [eax+0x30]
@@ -607,7 +694,7 @@ combine_pc:
  call cast_pc
 cast_pc:
  pop edx
- sub edx, 0x15472f
+ sub edx, 0x15484d
  push edx
  call dword ptr [eax]
  test eax, eax
@@ -638,5 +725,5 @@ state_address:
  call state_pc
 state_pc:
  pop edx
- add edx, 0x548
+ add edx, 0x42a
  ret

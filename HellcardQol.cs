@@ -27,22 +27,28 @@ class HellcardQol {
     static void PrepareEffects(string directory) {
         var stock=File.ReadAllBytes(Path.Combine(directory,"ccg_memstr.pac"));
         for(int i=0;i<stock.Length;i++) stock[i]^=255;
-        byte[] key=Bytes(AlertAsset), effect=Resource("qol_card_alert.cug");
-        int extra=2+key.Length+8;
+        var paths=new[]{AlertAsset,@"effects\qol_card_gold.cug"};
+        var effects=paths.Select(path=>Resource(Path.GetFileName(path))).ToArray();
+        int extra=paths.Sum(path=>2+Bytes(path).Length+8);
         using(var stream=new MemoryStream())
         using(var writer=new BinaryWriter(stream))
         using(var reader=new BinaryReader(new MemoryStream(stock))) {
             int count=reader.ReadInt32();
             if(count<1||count>100000) throw new InvalidDataException("资源包目录无效。");
-            writer.Write(count+1);
+            writer.Write(count+paths.Length);
             for(int i=0;i<count;i++) {
                 ushort length=reader.ReadUInt16();
                 writer.Write(length);writer.Write(reader.ReadBytes(length));
                 writer.Write(checked(reader.ReadUInt32()+(uint)extra));writer.Write(reader.ReadUInt32());
             }
-            writer.Write((ushort)key.Length);writer.Write(key);
-            writer.Write(stock.Length+extra);writer.Write(effect.Length);
-            reader.BaseStream.CopyTo(stream);writer.Write(effect);
+            int offset=stock.Length+extra;
+            for(int i=0;i<paths.Length;i++) {
+                byte[] key=Bytes(paths[i]);
+                writer.Write((ushort)key.Length);writer.Write(key);
+                writer.Write(offset);writer.Write(effects[i].Length);offset+=effects[i].Length;
+            }
+            reader.BaseStream.CopyTo(stream);
+            foreach(var effect in effects) writer.Write(effect);
             var packed=stream.ToArray();
             for(int i=0;i<packed.Length;i++) packed[i]^=255;
             string path=Path.Combine(directory,"qol_memstr.pac");
@@ -99,20 +105,34 @@ class HellcardQol {
         string displayFile=Path.Combine(Path.GetDirectoryName(pinFile),"fullscreen-display.bin");
         byte[] displayPath=Encoding.Unicode.GetBytes(displayFile+"\0");
         byte[] stagePath=Encoding.Unicode.GetBytes(displayFile+".tmp\0");
-        int displayState=(64+pinPath.Length+3)&~3;
+        int glowState=(64+pinPath.Length+3)&~3, displayState=glowState+12;
         int stateSize=displayState+84+displayPath.Length+stagePath.Length, stateRawSize=(stateSize+511)&~511;
         if(stateSize>4096) throw new IOException("模组存档路径过长。");
-        byte[] screen=Resource("fullscreen_profile.bin");
+        byte[] profileCode=Resource("fullscreen_profile.bin"), glow=Resource("conditional_glow.bin");
+        const int glowOffset=0x400;
+        if(profileCode.Length>glowOffset)throw new InvalidDataException("模组代码段重叠。");
+        byte[] screen=new byte[glowOffset+glow.Length];
+        Put(screen,0,profileCode);Put(screen,glowOffset,glow);
         const int screenVA=CodeVA+0x2000;
         int screenRawSize=(screen.Length+511)&~511, dataOffset=SectionOffset+rawSize, screenOffset=dataOffset+stateRawSize;
         var b=new byte[screenOffset+screenRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
         Put(b,dataOffset+64,pinPath);
         Int(b,dataOffset+52,displayState);
         Int(b,dataOffset+56,displayPath.Length);
+        Int(b,dataOffset+60,glowState);
         Put(b,dataOffset+displayState+84,displayPath);
         Put(b,dataOffset+displayState+84+displayPath.Length,stagePath);
         Put(b,screenOffset,screen);
         int hitTest=screenVA+BitConverter.ToInt32(screen,0), remember=screenVA+BitConverter.ToInt32(screen,4);
+        // The first five bytes are the hand-feedback trampoline. Each following
+        // table entry is relative to the start of the conditional glow module.
+        Func<int,int> glowEntry=i=>screenVA+glowOffset+BitConverter.ToInt32(glow,5+4*i);
+        Branch(b,0x4d821f,0x8d8e1f,glowEntry(1),0xe9);
+        Branch(b,0x4de0ab,0x8decab,glowEntry(2),0xe9);
+        Branch(b,0x59f111,0x99fd11,glowEntry(3),0xe8);
+        Branch(b,0x4d8082,0x8d8c82,glowEntry(4),0xe9);
+        Branch(b,0x4353e7,0x835fe7,glowEntry(5),0xe9);
+        Branch(b,0x4d822c,0x8d8e2c,glowEntry(6),0xe9);
         Branch(b,0x1a1527,0x5a2127,hitTest,0xe8);
         Branch(b,0x19fb7e,0x5a077e,remember,0xe8);
         Branch(b,0x1a02bc,0x5a0ebc,remember,0xe8);
@@ -169,7 +189,7 @@ class HellcardQol {
         // Keep the local ping input ready on each update, before testing the mouse.
         Put(b,0x45838b,new byte[]{0xc7,0x47,0x04,5,0,0,0,0x90,0x90,0x90});
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
-        Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
+        Branch(b,0x435532,0x836132,glowEntry(0),0xe9);
         Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);
         Branch(b,0x4e7eab,0x8e8aab,CodeVA+0x7ba,0xe8);
         Branch(b,0x4035bb,0x8041bb,CodeVA+0x526,0xe9);

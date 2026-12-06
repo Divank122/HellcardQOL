@@ -14,6 +14,7 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 - **苦痛随机奖励**：结算触发随机苦痛奖励时，从符合条件且尚未解锁的选项中随机获取最多 6 个，每个选项只抽取一次。剩余候选不足 6 个时全部获得。
 - **角色内容解锁**：用于解锁卡牌和遗物的结算经验为原版的 6 倍。
 - **出牌提示**：可打出的牌沿用原版蓝光，无法打出的牌显示红光。资源不足时，对应的费用数字变红，例如螺丝不足时标红螺丝数字。
+- **条件金光**　在战斗中拿起「魔法飞弹」「彩纸袋」等带击杀条件的牌，瞄准原版伤害预览判定足以击杀的怪物，卡牌边缘会变为金色。范围牌的预览中有一个符合条件的目标即可触发。「蝙蝠飞弹」只对非召唤怪物提示。部分以目标存活或持有格挡为条件的牌也有对应提示。
 - **拿起和回弹**：无法打出的牌也可以按住左键拖动，或单击一下拿起。卡牌使用原版拿牌倍率并跟随鼠标，达到原版开始选目标的边界时弹回手牌。
 - **角色语音**：牌弹回时，通过游戏内置的快捷语音提示。法力不足时说「我需要法力！」，其他原因随机使用「我的锅！」「等下！」或「没牌可打了」。
 
@@ -38,7 +39,7 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 仓库包含 C# 启动器和预编译的汇编模块。用 Windows PowerShell 在仓库根目录执行下方命令，生成可分发的 `Hell Card QOL.exe`。
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:fullscreen_profile.bin,fullscreen_profile.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug HellcardQol.cs
+& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:fullscreen_profile.bin,fullscreen_profile.bin /resource:conditional_glow.bin,conditional_glow.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug /resource:effects\qol_card_gold.cug,qol_card_gold.cug HellcardQol.cs
 ```
 
 修改任一 `.asm` 文件后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。

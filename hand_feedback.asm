@@ -94,7 +94,7 @@ select_glow:
  cmp [ebp+0x36], cl
  je updated
  mov ecx, esi
- call find_blue_glow
+ call 0x10cb400                    ; release a conditional gold glow first
  test eax, eax
  jz updated
  mov edx, [eax+0x28]

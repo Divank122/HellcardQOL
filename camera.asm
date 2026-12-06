@@ -32,11 +32,6 @@ scale_ready:
  mov dword ptr [ecx], 0
  jmp apply_zoom
 check_wheel:
- mov dl, [eax+0xe9]               ; Ctrl, left Ctrl, right Ctrl
- or dl, [eax+0x17a]
- or dl, [eax+0x17b]
- test dl, 1
- jz apply_zoom
  cvttss2si edx, [eax+0x1e8]       ; native wheel delta for this frame
  test edx, edx
  jz apply_zoom
@@ -46,9 +41,9 @@ check_wheel:
  jge upper_limit
  mov edx, -2
 upper_limit:
- cmp edx, 8
+ cmp edx, 5
  jle store_step
- mov edx, 8
+ mov edx, 5
 store_step:
  mov [ecx], edx
 apply_zoom:

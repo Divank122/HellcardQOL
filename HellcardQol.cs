@@ -97,7 +97,7 @@ class HellcardQol {
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The affordability check and mouse gesture share a UI-thread data page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,40);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,32);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
@@ -112,26 +112,30 @@ class HellcardQol {
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
         Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
         Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);
-        Branch(b,0x4e7eab,0x8e8aab,CodeVA+0x7dd,0xe8);
+        Branch(b,0x4e7eab,0x8e8aab,CodeVA+0x7ba,0xe8);
         Branch(b,0x4035bb,0x8041bb,CodeVA+0x526,0xe9);
         Branch(b,0x5b5160,0x9b5d60,CodeVA+0x540,0xe9);
         b[0x5b5165]=0x90;
-        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x5cb,0xe9);
-        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x5f2,0xe9);
-        Branch(b,0x30b390,0x70bf90,CodeVA+0x604,0xe9);
-        Branch(b,0x30b456,0x70c056,CodeVA+0x61f,0xe9);
-        Branch(b,0x30b49c,0x70c09c,CodeVA+0x634,0xe9);
-        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x644,0xe9);
-        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x650,0xe9);
-        Branch(b,0x5b3766,0x9b4366,CodeVA+0x686,0xe9);
-        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x69d,0xe9);
+        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x5a8,0xe9);
+        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x5cf,0xe9);
+        Branch(b,0x30b390,0x70bf90,CodeVA+0x5e1,0xe9);
+        Branch(b,0x30b456,0x70c056,CodeVA+0x5fc,0xe9);
+        Branch(b,0x30b49c,0x70c09c,CodeVA+0x611,0xe9);
+        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x621,0xe9);
+        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x62d,0xe9);
+        Branch(b,0x5b3766,0x9b4366,CodeVA+0x663,0xe9);
+        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x67a,0xe9);
         b[0x5b8905]=0x30;
-        Branch(b,0x5b8934,0x9b9534,CodeVA+0x6ba,0xe9);
+        Branch(b,0x5b8934,0x9b9534,CodeVA+0x697,0xe9);
+        // Reuse the hand layout's pickup scale, cursor position and targeting boundary.
+        Branch(b,0x5a43b2,0x9a4fb2,CodeVA+0xa8e,0xe8);
+        Branch(b,0x5a456d,0x9a516d,CodeVA+0xab9,0xe9);
+        b[0x5a4572]=0x90;
         // CardHandMouseInput has resolved the pressed, highlighted and dragged cards.
-        Branch(b,0x5ae2cc,0x9aeecc,CodeVA+0x82a,0xe9);
+        Branch(b,0x5ae2cc,0x9aeecc,CodeVA+0x807,0xe9);
         // Redirect the original JE for disabled input. The enabled path falls through.
-        Int(b,0x5adfe9,(CodeVA+0xb07)-0x9aebed);
-        Branch(b,0x5ad9d5,0x9ae5d5,CodeVA+0xb13,0xe8);
+        Int(b,0x5adfe9,(CodeVA+0xa76)-0x9aebed);
+        Branch(b,0x5ad9d5,0x9ae5d5,CodeVA+0xa82,0xe8);
         return b;
     }
     static string Game() {

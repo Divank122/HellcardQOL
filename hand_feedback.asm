@@ -155,17 +155,6 @@ draw_feedback:
 draw_card:
  push dword ptr [ebp+12]
  push dword ptr [ebp+8]
- call state_address
- mov eax, [edx+8]
- test eax, eax
- jz draw_position_ready
- cmp [eax+4], ebx
- jne draw_position_ready
- movq xmm0, qword ptr [esp]
- movq xmm1, qword ptr [edx+28]
- addps xmm0, xmm1
- movq qword ptr [esp], xmm0
-draw_position_ready:
  movss xmm1, [ebp-16]
  mov ecx, ebx
  call stock_drawing
@@ -457,13 +446,11 @@ glow_type_pc:
 
 ; Gesture state follows the 8-byte affordability scope on the writable page.
 ; +8 weak card, +12 input owner (identity only), +16 phase, +20/+24 mouse
-; origin, +28/+32 draw offset, +36 hold time or remaining return time.
+; origin (for click slop only), +28 hold time or remaining return time.
 .set pressed, 1
 .set held, 2
 .set latched, 3
 .set returning, 4
-.set lift_bits, 0x41000000       ; 8 game UI units
-.set radius_bits, 0x43580000     ; 216 game UI units
 .set slop_squared, 0x42100000    ; 6 units squared
 .set hold_seconds, 0x3e4ccccd    ; native click/hold boundary, 0.2 s
 .set return_seconds, 0x3e0f5c29  ; 0.14 s
@@ -502,7 +489,10 @@ owned_card:
  cmp dword ptr [ecx+4], 0
  jne forget_gesture
 keep_card:
+ cmp dword ptr [ebx+16], returning
+ je track_native_hover
  mov [esp+8], edx
+track_native_hover:
  mov dword ptr [esp+4], 0
  cmp byte ptr [edi+0x4c], 0
  je check_red_state
@@ -548,9 +538,7 @@ begin_hand_press:
  call 0x5d5900
  mov [ebx+12], edi
  mov dword ptr [ebx+16], pressed
- mov dword ptr [ebx+36], 0
  mov dword ptr [ebx+28], 0
- mov dword ptr [ebx+32], 0xc1000000
  call clear_native_press
 update_gesture:
  call mouse_input
@@ -560,33 +548,6 @@ update_gesture:
  jne start_return
  test byte ptr [eax+0xda], 2
  jnz start_return
- ; Compute cursor displacement in the same coordinate system as the
- ; native hand hit test. Clamp even if one frame jumps past the radius.
- mov ecx, [eax+0x1d8]
- sub ecx, [ebx+20]
- cvtsi2ss xmm0, ecx
- mov ecx, [eax+0x1dc]
- sub ecx, [ebx+24]
- cvtsi2ss xmm1, ecx
- movaps xmm2, xmm0
- movaps xmm3, xmm1
- mulss xmm2, xmm2
- mulss xmm3, xmm3
- addss xmm2, xmm3
- mov edx, radius_bits
- movd xmm3, edx
- movaps xmm4, xmm3
- mulss xmm4, xmm4
- comiss xmm2, xmm4
- jb within_radius
- sqrtss xmm2, xmm2
- divss xmm3, xmm2
- mulss xmm0, xmm3
- mulss xmm1, xmm3
- call store_offset
- jmp start_return
-within_radius:
- call store_offset
  mov edx, [ebx+16]
  cmp edx, latched
  jne track_button
@@ -596,16 +557,27 @@ within_radius:
 track_button:
  cmp edx, pressed
  jne check_release
- movss xmm3, [ebx+36]
+ ; Displacement distinguishes a held drag from a short click. The hand
+ ; layout handles follow position, pickup scale and the targeting boundary.
+ mov ecx, [eax+0x1d8]
+ sub ecx, [ebx+20]
+ cvtsi2ss xmm0, ecx
+ mov ecx, [eax+0x1dc]
+ sub ecx, [ebx+24]
+ cvtsi2ss xmm1, ecx
+ mulss xmm0, xmm0
+ mulss xmm1, xmm1
+ addss xmm0, xmm1
+ movss xmm3, [ebx+28]
  addss xmm3, [ebp+8]
- movss [ebx+36], xmm3
+ movss [ebx+28], xmm3
  mov edx, hold_seconds
  movd xmm4, edx
  comiss xmm3, xmm4
  jae mark_held
  mov edx, slop_squared
  movd xmm4, edx
- comiss xmm2, xmm4
+ comiss xmm0, xmm4
  jb check_release
 mark_held:
  mov dword ptr [ebx+16], held
@@ -617,24 +589,15 @@ check_release:
  mov dword ptr [ebx+16], latched
  jmp dispatch_native
 start_return:
- mov dword ptr [ebx+16], returning
- mov dword ptr [ebx+36], return_seconds
- call announce_blocked_card
+ call return_blocked_card
  jmp dispatch_native
 ease_to_hand:
- movss xmm1, [ebx+36]
- movaps xmm0, xmm1
+ movss xmm0, [ebx+28]
  subss xmm0, [ebp+8]
  xorps xmm2, xmm2
  comiss xmm0, xmm2
  jbe forget_gesture
- movss [ebx+36], xmm0
- divss xmm0, xmm1
- mulss xmm0, xmm0
- shufps xmm0, xmm0, 0
- movq xmm1, qword ptr [ebx+28]
- mulps xmm1, xmm0
- movq qword ptr [ebx+28], xmm1
+ movss [ebx+28], xmm0
  jmp dispatch_native
 forget_gesture:
  call release_gesture
@@ -648,13 +611,10 @@ dispatch_native:
  call dword ptr [eax+0xa0]
  jmp 0x9aeed3
 
-store_offset:
- mov edx, lift_bits
- movd xmm3, edx
- subss xmm1, xmm3
- movss [ebx+28], xmm0
- movss [ebx+32], xmm1
- ret
+return_blocked_card:
+ mov dword ptr [ebx+16], returning
+ mov dword ptr [ebx+28], return_seconds
+ jmp announce_blocked_card
 clear_native_press:
  ; A cosmetic pickup must never start targeting or play another card on
  ; the second click. Release the controller's native pressed-card handle.
@@ -695,6 +655,59 @@ hand_input_destroyed:
  call release_if_owner
  pop ecx
  jmp 0x543430
+
+; The hand layout asks which card is held before it computes the transition
+; into targeting. Expose the cosmetic pickup only to that layout query.
+layout_dragged_card:
+ call 0x718800
+ test eax, eax
+ jnz layout_lookup_done
+ push edx
+ call state_address
+ cmp dword ptr [edx+16], pressed
+ jb layout_lookup_end
+ cmp dword ptr [edx+16], returning
+ jae layout_lookup_end
+ mov edx, [edx+8]
+ test edx, edx
+ jz layout_lookup_end
+ cmp [edx+4], esi
+ jne layout_lookup_end
+ mov eax, esi
+layout_lookup_end:
+ pop edx
+layout_lookup_done:
+ ret
+
+; AL is the stock result after the hand bounds and departure margin.
+; A real selection proceeds to the stock state change and target callbacks.
+apply_drag_boundary:
+ push edx
+ mov edx, [edi+0xf0]
+ test edx, edx
+ jz blocked_drag_boundary
+ cmp dword ptr [edx+4], 0
+ je blocked_drag_boundary
+ pop edx
+ cmp al, byte ptr [edi+0x12c]
+ jmp 0x9a5173
+blocked_drag_boundary:
+ pop edx
+ test al, al
+ jnz boundary_return
+ ; Same local cursor, position target and follow time as the hand's final
+ ; dragged-card update. The common held branch sets pickup scale and angle.
+ movq xmm0, qword ptr [esp+0x14]
+ movq qword ptr [esi+0x2dc], xmm0
+ mov dword ptr [esi+0x300], 0x3dcccccd
+ jmp 0x9a52c6
+boundary_return:
+ pushad
+ call state_address
+ mov ebx, edx
+ call return_blocked_card
+ popad
+ jmp 0x9a52c6
 
 ; Send one stock quick-chat line. The game handles local delivery in solo
 ; play and sends the same line ID to other players in a multiplayer run.

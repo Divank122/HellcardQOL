@@ -96,9 +96,29 @@ class HellcardQol {
         int rawSize=(section.Count+511)&~511;
         var pinFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ProfileFolder,"monster-outline.on");
         byte[] pinPath=Encoding.Unicode.GetBytes(pinFile+"\0");
-        int stateSize=64+pinPath.Length, stateRawSize=(stateSize+511)&~511;
-        var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
-        Put(b,SectionOffset+rawSize+64,pinPath);
+        string displayFile=Path.Combine(Path.GetDirectoryName(pinFile),"fullscreen-display.bin");
+        byte[] displayPath=Encoding.Unicode.GetBytes(displayFile+"\0");
+        byte[] stagePath=Encoding.Unicode.GetBytes(displayFile+".tmp\0");
+        int displayState=(64+pinPath.Length+3)&~3;
+        int stateSize=displayState+84+displayPath.Length+stagePath.Length, stateRawSize=(stateSize+511)&~511;
+        if(stateSize>4096) throw new IOException("模组存档路径过长。");
+        byte[] screen=Resource("fullscreen_profile.bin");
+        const int screenVA=CodeVA+0x2000;
+        int screenRawSize=(screen.Length+511)&~511, dataOffset=SectionOffset+rawSize, screenOffset=dataOffset+stateRawSize;
+        var b=new byte[screenOffset+screenRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
+        Put(b,dataOffset+64,pinPath);
+        Int(b,dataOffset+52,displayState);
+        Int(b,dataOffset+56,displayPath.Length);
+        Put(b,dataOffset+displayState+84,displayPath);
+        Put(b,dataOffset+displayState+84+displayPath.Length,stagePath);
+        Put(b,screenOffset,screen);
+        int hitTest=screenVA+BitConverter.ToInt32(screen,0), remember=screenVA+BitConverter.ToInt32(screen,4);
+        Branch(b,0x1a1527,0x5a2127,hitTest,0xe8);
+        Branch(b,0x19fb7e,0x5a077e,remember,0xe8);
+        Branch(b,0x1a02bc,0x5a0ebc,remember,0xe8);
+        Branch(b,0x1a0f1a,0x5a1b1a,screenVA+BitConverter.ToInt32(screen,8),0xe9);
+        Branch(b,0x1a0ff7,0x5a1bf7,screenVA+BitConverter.ToInt32(screen,12),0xe9);
+        Branch(b,0x1a1088,0x5a1c88,screenVA+BitConverter.ToInt32(screen,16),0xe9);
         // Select the monitor before resetting D3D, then use its bounds for
         // both the borderless presentation and the native game window.
         Branch(b,0x127be9,0x5287e9,CodeVA+0x2e9,0xe8);
@@ -121,9 +141,11 @@ class HellcardQol {
         // The affordability check and mouse gesture share a UI-thread data page.
         h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,stateSize);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
-        b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
+        h+=40;Put(b,h,Bytes(".hqdisp"));Int(b,h+8,screen.Length);Int(b,h+12,screenVA-0x400000);
+        Int(b,h+16,screenRawSize);Int(b,h+20,screenOffset);Int(b,h+36,0x60000020);
+        b[0x17e]=9;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize+screenRawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
-        Int(b,0x190+56,CodeVA-0x400000+4096+((stateSize+4095)&~4095));Int(b,0x190+64,0);
+        Int(b,0x190+56,screenVA-0x400000+((screen.Length+4095)&~4095));Int(b,0x190+64,0);
         // Original setter and dirty flag are retained. The helper returns ZF when no award is due.
         Branch(b,0x549838,0x94a438,CodeVA,0xe8);Put(b,0x54983d,new byte[]{0x74,0x1a,0x90});
         b[0x592ed2]=9;b[0x592eee]=9;

@@ -4,7 +4,7 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 
 ## 功能
 
-- **多屏全屏**　先把游戏窗口移到想玩的屏幕，再选择全屏。如果窗口位于副屏，模组会用无边框全屏铺满该屏幕。窗口横跨两块屏幕时，以占用面积较大的一块为准。
+- **多屏全屏**　把游戏窗口移到目标屏幕再选全屏，副屏会使用无边框全屏。窗口横跨两屏时，以占用面积较大的屏幕为准。正常退出时会记住全屏使用的显示器，下次启动直接在该屏全屏。以窗口模式退出会清除这条记录。如果显示器已断开，启动时使用游戏默认设置。
 - **战场镜头**：滚轮向下拉远、向上拉近，最远可拉远 5 格。按空格以当前倍率回到角色位置，按 Home 恢复原版倍率。
 - **悬停信息**　战斗中，光标移到角色或怪物身上，就会立即显示该目标的原版信息。
 - **战场描边**　按住 Alt 可临时显示所有角色和怪物的原版悬停描边。按一次 Alt＋Shift 固定显示，再按一次关闭。这个开关同时控制角色和怪物，设置会保存在模组存档目录，下次启动时继续生效。
@@ -38,7 +38,7 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 仓库包含 C# 启动器和预编译的汇编模块。用 Windows PowerShell 在仓库根目录执行下方命令，生成可分发的 `Hell Card QOL.exe`。
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug HellcardQol.cs
+& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:fullscreen_profile.bin,fullscreen_profile.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug HellcardQol.cs
 ```
 
 修改任一 `.asm` 文件后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。

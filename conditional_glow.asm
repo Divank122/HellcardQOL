@@ -1,4 +1,4 @@
-; HELLCARD 1.1.260204. Link at 0x10cb400. Offsets following the first
+; Hellcard 1.1.260204. Link at 0x10cb400. Offsets following the first
 ; trampoline are consumed by the launcher. All pointers are UI-thread local.
 start:
  jmp before_red

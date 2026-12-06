@@ -1,6 +1,6 @@
-# Hell Card QOL
+# Hellcard QOL
 
-HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.260204**。启动器会校验原版游戏文件，再在游戏安装目录生成 `HELLCARD_QOL.exe` 和配套资源。Steam 库里的原版仍可照常启动。
+Hellcard 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.260204**。启动器会校验原版游戏文件，再在游戏安装目录生成 `Hellcard_QOL.exe` 和配套资源。Steam 库里的原版仍可照常启动。
 
 ## 功能
 
@@ -20,11 +20,11 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 
 ## 启动与更新
 
-1. 确认 Windows 上已通过 Steam 安装支持的 HELLCARD 版本，并退出正在运行的游戏。
-2. 双击 `Hell Card QOL.exe`。启动器会自动查找 Steam 游戏目录，生成并启动模组版。
+1. 确认 Windows 上已通过 Steam 安装支持的 Hellcard 版本，并退出正在运行的游戏。
+2. 双击 `Hellcard QOL.exe`。启动器会自动查找 Steam 游戏目录，生成并启动模组版。
 3. 以后继续通过该启动器进入模组版。更新时，退出游戏后运行新版启动器即可，模组存档会继续使用。
 
-分享给其他玩家时，只需要发送编译好的 `Hell Card QOL.exe`。对方需要有支持版本的 Steam 游戏，启动时会在自己的安装目录生成模组文件。
+分享给其他玩家时，只需要发送编译好的 `Hellcard QOL.exe`。对方需要有支持版本的 Steam 游戏，启动时会在自己的安装目录生成模组文件。
 
 如果启动器提示「正式版文件与已验证版本不匹配」，说明本机的 `HELLCARD.exe` 与这个启动器支持的版本不一致。Steam 更新游戏后，需要使用与新版游戏匹配的启动器。
 
@@ -36,10 +36,10 @@ HELLCARD 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 
 ## 从源码编译
 
-仓库包含 C# 启动器和预编译的汇编模块。用 Windows PowerShell 在仓库根目录执行下方命令，生成可分发的 `Hell Card QOL.exe`。
+仓库包含 C# 启动器和预编译的汇编模块。用 Windows PowerShell 在仓库根目录执行下方命令，生成可分发的 `Hellcard QOL.exe`。
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hell Card QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:fullscreen_profile.bin,fullscreen_profile.bin /resource:conditional_glow.bin,conditional_glow.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug /resource:effects\qol_card_gold.cug,qol_card_gold.cug HellcardQol.cs
+& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe '/out:Hellcard QOL.exe' /resource:victory.bin,victory.bin /resource:hand_feedback.bin,hand_feedback.bin /resource:camera.bin,camera.bin /resource:battle_input.bin,battle_input.bin /resource:fullscreen.bin,fullscreen.bin /resource:fullscreen_profile.bin,fullscreen_profile.bin /resource:conditional_glow.bin,conditional_glow.bin /resource:effects\qol_card_alert.cug,qol_card_alert.cug /resource:effects\qol_card_gold.cug,qol_card_gold.cug HellcardQol.cs
 ```
 
 修改任一 `.asm` 文件后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。

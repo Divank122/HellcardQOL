@@ -1,4 +1,4 @@
-; Local game-copy extension for HELLCARD 1.1.260204 (32-bit).
+; Local game-copy extension for Hellcard 1.1.260204 (32-bit).
 ; The installer links these routines into the copy at preferred VA 0x10c9000.
 ; Local labels and game calls are relative, so Windows ASLR remains supported.
 victory:

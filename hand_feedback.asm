@@ -1,4 +1,4 @@
-; HELLCARD 1.1.260204. Each hook runs on the game's own UI thread.
+; Hellcard 1.1.260204. Each hook runs on the game's own UI thread.
 ; The launcher links these entry points at 0x10c9400.
 feedback_start:
  jmp attach_red

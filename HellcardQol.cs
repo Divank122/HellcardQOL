@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 class HellcardQol {
     const string OriginalHash = "b13589add766a7b076ba70a8e079c8f7a92598db9e9b3bc5728cf18cbf1a3a2a";
-    const string CopyName = "HELLCARD_QOL.exe";
+    const string CopyName = "Hellcard_QOL.exe";
     const string ProfileFolder = "R2G_HC_QOL";
     const string Marker = "hellcard-qol-v1.txt";
     const int CodeVA = 0x10c9000, SectionOffset = 0xc8d200;
@@ -233,7 +233,7 @@ class HellcardQol {
             if(File.Exists(list)) foreach(Match m in Regex.Matches(File.ReadAllText(list),"\"path\"\\s+\"([^\"]+)\"")) libraries.Add(m.Groups[1].Value.Replace(@"\\",@"\"));
             foreach(string lib in libraries) {string dir=Path.Combine(lib,"steamapps","common","HELLCARD");if(File.Exists(Path.Combine(dir,"HELLCARD.exe")))return dir;}
         }
-        throw new FileNotFoundException("找不到 Steam 版 HELLCARD 安装目录。");
+        throw new FileNotFoundException("找不到 Steam 版 Hellcard 安装目录。");
     }
     static void CopyProfile(string from,string to) {
         Directory.CreateDirectory(to);
@@ -280,14 +280,14 @@ class HellcardQol {
     }
     static int Main(string[] args) {
         try {
-            Console.Title="Hell Card QOL";
+            Console.Title="Hellcard QOL";
             bool prepareOnly=args.Contains("--prepare");
             using(var mutex=new Mutex(false,@"Local\HellcardQolPrepare")) {
                 try {if(!mutex.WaitOne(0))throw new IOException("启动器正在运行。");} catch(AbandonedMutexException) {}
-                if(Process.GetProcessesByName("HELLCARD").Length+Process.GetProcessesByName("HELLCARD_QOL").Length>0)throw new IOException("请先退出正在运行的 HELLCARD，再启动 Mod。");
+                if(Process.GetProcessesByName("HELLCARD").Length+Process.GetProcessesByName("Hellcard_QOL").Length>0)throw new IOException("请先退出正在运行的 Hellcard，再启动 Mod。");
                 string dir=Game();string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ProfileFolder);
                 Prepare(dir,profile);
-                Console.WriteLine("Hell Card QOL 已就绪。Mod 存档目录为 "+profile);
+                Console.WriteLine("Hellcard QOL 已就绪。Mod 存档目录为 "+profile);
                 if(!prepareOnly) {
                     var start=new ProcessStartInfo(Path.Combine(dir,CopyName)){WorkingDirectory=dir,UseShellExecute=false};
                     start.EnvironmentVariables["SteamAppId"]="1201540";start.EnvironmentVariables["SteamGameId"]="1201540";

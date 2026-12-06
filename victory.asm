@@ -74,17 +74,21 @@ write_done:
  mov ecx,edi
  ret
 
-; After reading an older (vanilla) profile, initialize once. Version 9 is the
-; local copy's marker. The rest of the file format stays compatible with v8.
+; Version 9 already has its starter options. Apply just the level floor
+; to these profiles as well, including saves from older QOL builds.
 read_hook:
  test dl,dl
  jz read_done
- cmp byte ptr [esp+0x24],9
- jae read_done
  pushad
  mov esi,[esp+0x30]
  sub esi,0x78
+ cmp byte ptr [esp+0x44],9
+ jae existing_profile
  call seed
+ jmp read_complete
+existing_profile:
+ call ensure_floor
+read_complete:
  popad
 read_done:
  pop edi
@@ -110,13 +114,18 @@ seed_next:
  call advance
  jmp seed_loop
 set_floor:
- mov byte ptr [esi+0x16c],1
- cmp dword ptr [esi+0x11c],4
- jge seed_done
- mov dword ptr [esi+0x11c],4
-seed_done:
  pop edi
  pop ebx
+ensure_floor:
+ mov byte ptr [esi+0x16c],1
+ ; Highest selectable torment is one above the highest completed level.
+ cmp dword ptr [esi+0x11c],11
+ jge floor_done
+ mov eax,11
+ call target_ready
+ mov [esi+0x11c],eax
+ mov byte ptr [esi+0x170],1
+floor_done:
  ret
 
 ; [esi+110h,114h) is the game's vector of 24-byte MSVC strings.

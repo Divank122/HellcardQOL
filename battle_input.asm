@@ -114,3 +114,13 @@ recenter:
  jmp 0x94f545
 stock_return:
  jmp 0x94f63a
+
+; Called only when the character is not under the cursor. The native outline
+; setter takes (dungeon, enabled) and also updates the character's attachments.
+outline_character:
+ push ebx
+ call state_address
+ mov al, [ebx+51]
+ pop ebx
+ mov [esp+8], al
+ jmp 0x989440

@@ -126,6 +126,8 @@ class HellcardQol {
         Put(b,0xaa297c,Bytes("qol_memstr"));
         // Once a monster passes the native hover checks, show its tooltip this frame.
         Put(b,0x6130b1,new byte[]{0x90,0x90}); // skip the delay branch (jb 0xa13d2a)
+        // Characters have their own hover timer and tooltip.
+        Put(b,0x5886b1,new byte[]{0x90,0x90,0x90,0x90,0x90,0x90});
         // The dungeon camera updates the same projection used for drawing and picking.
         Branch(b,0x54e801,0x94f401,CodeVA+0xbc0,0xe8);
         b[0x54e806]=0x90;
@@ -134,6 +136,7 @@ class HellcardQol {
         Branch(b,0x54e78f,0x94f38f,CodeVA+0xe80,0xe8);
         b[0x54e794]=b[0x54e795]=0x90;
         Branch(b,0x6131e7,0xa13de7,CodeVA+0xe82,0xe8);
+        Branch(b,0x588826,0x989426,CodeVA+0xfb6,0xe8);
         // Keep the local ping input ready on each update, before testing the mouse.
         Put(b,0x45838b,new byte[]{0xc7,0x47,0x04,5,0,0,0,0x90,0x90,0x90});
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);

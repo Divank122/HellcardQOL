@@ -15,7 +15,7 @@ attach_red:
  call attach_pc
 attach_pc:
  pop edx
- add edx, 0x8df
+ add edx, 0x5df
  push edx
  call 0x836030
  ; Keep the extra sprite collapsed until the first hand validation.
@@ -23,8 +23,6 @@ attach_pc:
  mov dword ptr [eax+0x44], 0
  mov byte ptr [eax+0x35], 0
  mov word ptr [eax+0x36], 0x4000
- ; Place the glow after the card background and before text.
- mov dword ptr [eax+0x30], 2
  mov edx, [eax+0x28]
  test edx, edx
  jz add_child
@@ -51,7 +49,7 @@ select_resource:
  call path_pc
 path_pc:
  pop edx
- add edx, 0x88b
+ add edx, 0x592
  mov [esp], edx
 resource_ready:
  mov dword ptr [ecx], 0
@@ -77,9 +75,9 @@ get_child:
  call type_pc
 type_pc:
  pop edx
- lea ecx, [edx - 0x14a168]
+ lea ecx, [edx - 0x14a161]
  push ecx
- lea ecx, [edx + 0x840]
+ lea ecx, [edx + 0x547]
  push ecx
  mov ecx, esi
  call dword ptr [eax+0x30]
@@ -131,8 +129,7 @@ mana_done:
  pop esi
  jmp 0x8041c0
 
-; Apply card-wide modulation during drawing only, then restore the stock
-; widget colors. The card's geometry and alpha come from the game.
+; Temporarily override only the mana digit color during drawing.
 draw_feedback:
  push ebp
  mov ebp, esp
@@ -145,52 +142,31 @@ draw_feedback:
  call draw_pc
 draw_pc:
  pop edx
- lea ecx, [edx - 0x14a20b]
+ lea ecx, [edx - 0x14a204]
  push ecx
- lea ecx, [edx + 0x79d]
+ lea ecx, [edx + 0x4a4]
  push ecx
  mov ecx, ebx
  call dword ptr [eax+0x30]
- mov ecx, [ebx+0xcc]
- mov [ebp-8], ecx
  mov ecx, [ebx+0x148]
  mov [ebp-12], ecx
  test eax, eax
  jz draw_card
  cmp dword ptr [eax+0x44], 0
  je draw_card
- ; ABGR modulation gently reduces green and blue, preserving opacity.
- mov ecx, [ebp-8]
- movzx edx, ch
- imul edx, edx, 205
- and edx, 0xff00
- mov ecx, [ebp-8]
- shr ecx, 16
- and ecx, 0xff
- imul ecx, ecx, 199
- and ecx, 0xff00
- shl ecx, 8
- or edx, ecx
- mov ecx, [ebp-8]
- and ecx, 0xff0000ff
- or edx, ecx
- mov [ebx+0xcc], edx
  test byte ptr [eax+0x35], 0x10
  je draw_card
  and dword ptr [ebx+0x148], 0xff000000
  ; The cost text renderer takes RGB with red in the high color byte.
  or dword ptr [ebx+0x148], 0x00ff5050
 draw_card:
- push dword ptr [ebp+12]
- push dword ptr [ebp+8]
- call offset_rejected_card
  movss xmm1, [ebp-16]
  mov ecx, ebx
+ push dword ptr [ebp+12]
+ push dword ptr [ebp+8]
  call stock_drawing
  mov ecx, [ebp-12]
  mov [ebx+0x148], ecx
- mov ecx, [ebp-8]
- mov [ebx+0xcc], ecx
  add esp, 12
  pop ebx
  pop ebp
@@ -268,9 +244,9 @@ draw_extra_cost:
  call extra_pc
 extra_pc:
  pop eax
- lea ecx, [eax - 0x14a362]
+ lea ecx, [eax - 0x14a304]
  push ecx
- lea ecx, [eax + 0x646]
+ lea ecx, [eax + 0x3a4]
  push ecx
  mov ecx, edi
  call dword ptr [edx+0x30]
@@ -358,9 +334,9 @@ color_extra_glyph:
  call glyph_pc
 glyph_pc:
  pop eax
- lea ecx, [eax - 0x14a44f]
+ lea ecx, [eax - 0x14a3f1]
  push ecx
- lea ecx, [eax + 0x559]
+ lea ecx, [eax + 0x2b7]
  push ecx
  mov ecx, [esi+0xc]
  call dword ptr [edx+0x30]
@@ -399,249 +375,6 @@ glyph_ready:
  mov eax, [esi+0xc]
  push dword ptr [eax+0xcc]
  jmp 0x9b953d
-
-; The stock blue-off path restores the shadow to full size. Bring it
-; inward while the red rim is active, using the stock blue-on shadow size.
-red_shadow:
- mov dword ptr [ebp-0xc], 0x3f800000
- pushad
- sub esp, 16
- movups [esp], xmm0
- mov edx, [esi]
- push 1
- call shadow_pc
-shadow_pc:
- pop eax
- lea ecx, [eax - 0x14a4e9]
- push ecx
- lea ecx, [eax + 0x4bf]
- push ecx
- mov ecx, esi
- call dword ptr [edx+0x30]
- test eax, eax
- jz shadow_ready
- cmp dword ptr [eax+0x44], 0
- je shadow_ready
- mov dword ptr [ebp-0xc], 0x3f4ccccd
-shadow_ready:
- movups xmm0, [esp]
- add esp, 16
- popad
- jmp 0x834dd7
-
-; Sample the physical button on the battle hand tick. The native input
-; dispatcher can reject the press before a blocked card starts dragging.
-poll_rejected_drag:
- pushad
- call state_address
- mov esi, edx
- call drag_pc
-drag_pc:
- pop ebx
- mov ebp, [ebx - 0x15eb4c]
- test ebp, ebp
- jz poll_done
- mov eax, [esi+8]
- test eax, eax
- jz init_drag_proc
- cmp [esi+0x28], edi
- jne poll_done
- mov ecx, [edi+0xcc]
-validate_drag_card:
- cmp ecx, [edi+0xd0]
- je discard_drag_state
- cmp [ecx], eax
- je init_drag_proc
- add ecx, 4
- jmp validate_drag_card
-discard_drag_state:
- mov dword ptr [esi+8], 0
-init_drag_proc:
- cmp dword ptr [esi+0x20], 0
- jne drag_proc_ready
- lea eax, [ebx + 0x4b0]
- push eax
- call dword ptr [ebx - 0x3596a0]
- test eax, eax
- jz poll_done
- lea ecx, [ebx + 0x4c0]
- push ecx
- push eax
- call dword ptr [ebx - 0x3597d8]
- test eax, eax
- jz poll_done
- mov [esi+0x20], eax
-drag_proc_ready:
- push 1
- call dword ptr [esi+0x20]
- movzx ecx, byte ptr [esi+0x24]
- shr ax, 15
- cmp al, cl
- je poll_done
- mov [esi+0x24], al
- test al, al
- jz drag_button_released
- cmp dword ptr [esi+8], 0
- je find_pressed_card
- cmp byte ptr [esi+0x1c], 2
- jne poll_done
- mov byte ptr [esi+0x1c], 1
- jmp poll_done
-drag_button_released:
- cmp dword ptr [esi+8], 0
- je poll_done
- cmp byte ptr [esi+0x1c], 0
- jne release_held_drag
- mov byte ptr [esi+0x1c], 2
- jmp poll_done
-release_held_drag:
- cmp byte ptr [esi+0x1c], 3
- jne poll_done
- mov byte ptr [esi+0x1c], 1
- jmp poll_done
-find_pressed_card:
- mov eax, [edi+0xf0]
- test eax, eax
- jz select_from_hand
- cmp dword ptr [eax+4], 0
- jne poll_done
-select_from_hand:
- mov ebx, [edi+0xd0]
- cmp ebx, [edi+0xcc]
- je poll_done
-hit_hand_card:
- sub ebx, 4
- mov ecx, [ebx]
- test ecx, ecx
- jz next_hand_card
- cvtsi2ss xmm0, dword ptr [ebp+0x1dc]
- cvtsi2ss xmm1, dword ptr [ebp+0x1d8]
- subss xmm0, [edi+0x3c]
- subss xmm1, [edi+0x38]
- sub esp, 8
- movss [esp+4], xmm0
- movss [esp], xmm1
- call 0x9b7e20
- test al, al
- jnz pressed_card_found
-next_hand_card:
- cmp ebx, [edi+0xcc]
- jne hit_hand_card
- jmp poll_done
-pressed_card_found:
- mov ecx, [ebx]
- mov edx, [ecx]
- push 1
- call pressed_pc
-pressed_pc:
- pop eax
- lea ecx, [eax - 0x14a66f]
- push ecx
- lea ecx, [eax + 0x339]
- push ecx
- mov ecx, [ebx]
- call dword ptr [edx+0x30]
- test eax, eax
- jz poll_done
- cmp dword ptr [eax+0x44], 0
- je poll_done
- mov eax, [ebx]
- mov [esi+8], eax
- mov [esi+0x28], edi
- mov eax, [ebp+0x1d8]
- mov [esi+0xc], eax
- mov eax, [ebp+0x1dc]
- mov [esi+0x10], eax
- mov dword ptr [esi+0x14], 0
- mov dword ptr [esi+0x18], 0
- mov byte ptr [esi+0x1c], 0
-poll_done:
- popad
- call poll_resume_pc
-poll_resume_pc:
- pop ebx
- mov ebx, [ebx - 0x15ece3]
- jmp 0x7ff177
-
-; Shift only the draw coordinates. The gameplay hand and hit targets
-; remain owned by the stock input logic.
-offset_rejected_card:
- pushad
- call state_address
- mov esi, edx
- cmp [esi+8], ebx
- jne drag_draw_done
- cmp byte ptr [esi+0x1c], 1
- je ease_drag_back
- call cursor_pc
-cursor_pc:
- pop edx
- mov eax, [edx - 0x15ed0b]
- test eax, eax
- jz begin_drag_return
- mov ecx, [eax+0x1d8]
- sub ecx, [esi+0xc]
- mov edx, [eax+0x1dc]
- sub edx, [esi+0x10]
- cvtsi2ss xmm0, ecx
- cvtsi2ss xmm1, edx
- movaps xmm2, xmm0
- mulss xmm2, xmm0
- movaps xmm3, xmm1
- mulss xmm3, xmm1
- addss xmm2, xmm3
- mov eax, 0x46440000
- movd xmm3, eax
- comiss xmm2, xmm3
- ja begin_drag_return
- cmp byte ptr [esi+0x1c], 0
- jne store_drag_offset
- mov eax, 0x42800000
- movd xmm3, eax
- comiss xmm2, xmm3
- jbe store_drag_offset
- mov byte ptr [esi+0x1c], 3
-store_drag_offset:
- movss [esi+0x14], xmm0
- movss [esi+0x18], xmm1
- jmp apply_drag_offset
-begin_drag_return:
- mov byte ptr [esi+0x1c], 1
-ease_drag_back:
- ; Return with exponential easing, using the card's original frame delta.
- movss xmm2, [ebp-16]
- mov eax, 0x41900000
- movd xmm3, eax
- mulss xmm2, xmm3
- mov eax, 0x3f800000
- movd xmm3, eax
- minss xmm2, xmm3
- subss xmm3, xmm2
- movss xmm0, [esi+0x14]
- movss xmm1, [esi+0x18]
- mulss xmm0, xmm3
- mulss xmm1, xmm3
- movss [esi+0x14], xmm0
- movss [esi+0x18], xmm1
- mulss xmm0, xmm0
- mulss xmm1, xmm1
- addss xmm0, xmm1
- mov eax, 0x3f000000
- movd xmm1, eax
- comiss xmm0, xmm1
- ja apply_drag_offset
- mov dword ptr [esi+8], 0
- jmp drag_draw_done
-apply_drag_offset:
- movss xmm0, [esp+36]
- addss xmm0, [esi+0x14]
- movss [esp+36], xmm0
- movss xmm1, [esp+40]
- addss xmm1, [esi+0x18]
- movss [esp+40], xmm1
-drag_draw_done:
- popad
- ret
 
 ; Keep the shortage mask in the caller's scope. Intermediate native
 ; callbacks may overwrite EDX on their way back to the hand updater.
@@ -683,7 +416,7 @@ check_displayed_parts:
  call combine_pc
 combine_pc:
  pop edx
- sub edx, 0x154833
+ sub edx, 0x1544cc
  push edx
  push 0
  call dword ptr [eax+0x30]
@@ -694,7 +427,7 @@ combine_pc:
  call cast_pc
 cast_pc:
  pop edx
- sub edx, 0x15484d
+ sub edx, 0x1544e6
  push edx
  call dword ptr [eax]
  test eax, eax
@@ -725,5 +458,5 @@ state_address:
  call state_pc
 state_pc:
  pop edx
- add edx, 0x42a
+ add edx, 0x791
  ret

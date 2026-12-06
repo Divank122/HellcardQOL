@@ -5,7 +5,7 @@ start:
 entry_offsets:
  .long resource_choice-start, preview-start, damage_total-start
  .long second_pass-start, end_targeting-start, glow_alpha-start, finish_tick-start
- .long arrow_color-start
+ .long arrow_color-start, circle_draw-start, cone_draw-start, annular_cone_draw-start
  .set stock_glow_scale, 0x3f8ccccd
 
 base:
@@ -335,6 +335,66 @@ arrow_color:
 arrow_ready:
  mov [esp+0x44], edx
  jmp 0x8dd766
+
+; Recolor the argument to the stock draw call. The native renderer can also
+; be used by other effects or remain alive briefly after its sector changes.
+circle_draw:
+ call tint_circle
+ jmp 0x9d58e0
+cone_draw:
+ call tint_cone
+ jmp 0x9d63b0
+annular_cone_draw:
+ call tint_cone
+ jmp 0x9d5e00
+
+tint_circle:
+ pushad
+ mov ebx, edi
+ mov ecx, [edi+0x40]            ; renderer's weak reference to its owner
+ jmp tint_outline
+tint_cone:
+ pushad
+ mov ebx, esi
+ mov ecx, [esi+0x54]
+tint_outline:
+ test ecx, ecx
+ jz outline_done
+ mov ecx, [ecx+4]
+ test ecx, ecx
+ jz outline_done
+ call state
+ cmp ecx, [eax+8]               ; the controller currently showing a gold card
+ jne outline_done
+ mov esi, [ecx]
+ lea edi, [edx+0xe84b78]        ; area circle
+ mov eax, 0xb0
+ cmp esi, edi
+ je check_renderer
+ lea edi, [edx+0xe62a8c]        ; circle around the aimed monster
+ mov eax, 0xb8
+ cmp esi, edi
+ je check_renderer
+ lea edi, [edx+0xe84d60]        ; directional cone
+ mov eax, 0xbc
+ cmp esi, edi
+ je check_renderer
+ lea edi, [edx+0xe80f1c]        ; selected battlefield subsector
+ mov eax, 0xa8
+ cmp esi, edi
+ jne outline_done
+check_renderer:
+ mov ecx, [ecx+eax]
+ test ecx, ecx
+ jz outline_done
+ cmp ebx, [ecx+4]
+ jne outline_done
+ ; PUSHAD, two return addresses, then the native ARGB argument.
+ and dword ptr [esp+40], 0xff000000
+ or dword ptr [esp+40], 0xffbd12
+outline_done:
+ popad
+ ret
 
 gold_name:
  .asciz "qol_gold_glow"

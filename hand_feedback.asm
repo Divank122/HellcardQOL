@@ -619,6 +619,7 @@ check_release:
 start_return:
  mov dword ptr [ebx+16], returning
  mov dword ptr [ebx+36], return_seconds
+ call announce_blocked_card
  jmp dispatch_native
 ease_to_hand:
  movss xmm1, [ebx+36]
@@ -694,3 +695,64 @@ hand_input_destroyed:
  call release_if_owner
  pop ecx
  jmp 0x543430
+
+; Submit one incoming voiceline to the local communication center. Its
+; normal queue resolves the balloon, language, class recording and volume.
+announce_blocked_card:
+ mov eax, [ebx+8]
+ test eax, eax
+ jz announcement_done
+ mov ecx, [eax+4]
+ test ecx, ecx
+ jz announcement_done
+ call find_red_glow
+ test eax, eax
+ jz announcement_done
+ cmp byte ptr [eax+0x36], 0
+ je announcement_done
+ xor edx, edx
+ test byte ptr [eax+0x35], 0x10
+ jnz line_selected
+ ; Keep this cosmetic choice independent of the game's run RNG.
+ rdtsc
+ xor edx, edx
+ mov ecx, 3
+ div ecx
+ inc edx
+line_selected:
+ call line_keys_ready
+ .asciz "com_011"
+ .asciz "com_021"
+ .asciz "com_020"
+ .asciz "com_019"
+line_keys_ready:
+ pop eax
+ movq xmm0, qword ptr [eax+edx*8]
+ call voice_gui_pc
+voice_gui_pc:
+ pop ecx
+ .set voice_gui_delta, 0xf945b4-voice_gui_pc
+ mov ecx, [ecx+voice_gui_delta]
+ test ecx, ecx
+ jz announcement_done
+ mov eax, [ecx+0x64]
+ test eax, eax
+ jz announcement_done
+ ; MSVC variant case 8, as constructed by the stock SendVoiceline:
+ ; character pointer, inline seven-character string, and variant tag.
+ sub esp, 0x3c
+ mov [esp], eax
+ movq qword ptr [esp+4], xmm0
+ mov dword ptr [esp+12], 0
+ mov dword ptr [esp+16], 0
+ mov dword ptr [esp+20], 7
+ mov dword ptr [esp+24], 15
+ mov byte ptr [esp+0x34], 8
+ add ecx, 0x8c
+ mov [esp+0x38], ecx
+ lea ecx, [esp+0x38]
+ mov edx, esp
+ call 0x78b450
+ add esp, 0x3c
+announcement_done:
+ ret

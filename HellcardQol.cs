@@ -130,8 +130,8 @@ class HellcardQol {
         // CardHandMouseInput has resolved the pressed, highlighted and dragged cards.
         Branch(b,0x5ae2cc,0x9aeecc,CodeVA+0x82a,0xe9);
         // Redirect the original JE for disabled input. The enabled path falls through.
-        Int(b,0x5adfe9,(CodeVA+0xb02)-0x9aebed);
-        Branch(b,0x5ad9d5,0x9ae5d5,CodeVA+0xb0e,0xe8);
+        Int(b,0x5adfe9,(CodeVA+0xb07)-0x9aebed);
+        Branch(b,0x5ad9d5,0x9ae5d5,CodeVA+0xb13,0xe8);
         return b;
     }
     static string Game() {

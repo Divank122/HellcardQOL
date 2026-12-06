@@ -463,7 +463,7 @@ glow_type_pc:
 .set latched, 3
 .set returning, 4
 .set lift_bits, 0x41000000       ; 8 game UI units
-.set radius_bits, 0x42900000     ; 72 game UI units
+.set radius_bits, 0x43580000     ; 216 game UI units
 .set slop_squared, 0x42100000    ; 6 units squared
 .set hold_seconds, 0x3e4ccccd    ; native click/hold boundary, 0.2 s
 .set return_seconds, 0x3e0f5c29  ; 0.14 s

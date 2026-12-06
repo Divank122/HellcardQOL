@@ -1,0 +1,209 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Microsoft.Win32;
+
+class HellcardQol {
+    const string OriginalHash = "b13589add766a7b076ba70a8e079c8f7a92598db9e9b3bc5728cf18cbf1a3a2a";
+    const string CopyName = "HELLCARD_QOL.exe";
+    const string ProfileFolder = "R2G_HC_QOL";
+    const string Marker = "hellcard-qol-v1.txt";
+    const int CodeVA = 0x10c9000, SectionOffset = 0xc8d200;
+    static readonly string[] Names = "bleeding blighted brainfogged clumsy distracted doomed feeble hoarder inflation limited_healthcare out_of_stock overencumbered pacifist reckless restock scatterbrained stronger_bosses stronger_monsters tougher_monsters".Split();
+    static readonly int[] Points = {2,1,2,2,3,1,1,2,3,1,2,2,3,2,1,3,1,2,2};
+    static byte[] Bytes(string s) {return Encoding.ASCII.GetBytes(s);}
+    const string AlertAsset = @"effects\qol_card_alert.cug";
+    static byte[] Resource(string name) {
+        using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+        using(var output=new MemoryStream()) {input.CopyTo(output);return output.ToArray();}
+    }
+    static void PrepareEffects(string directory) {
+        var stock=File.ReadAllBytes(Path.Combine(directory,"ccg_memstr.pac"));
+        for(int i=0;i<stock.Length;i++) stock[i]^=255;
+        byte[] key=Bytes(AlertAsset), effect=Resource("qol_card_alert.cug");
+        int extra=2+key.Length+8;
+        using(var stream=new MemoryStream())
+        using(var writer=new BinaryWriter(stream))
+        using(var reader=new BinaryReader(new MemoryStream(stock))) {
+            int count=reader.ReadInt32();
+            if(count<1||count>100000) throw new InvalidDataException("资源包目录无效。");
+            writer.Write(count+1);
+            for(int i=0;i<count;i++) {
+                ushort length=reader.ReadUInt16();
+                writer.Write(length);writer.Write(reader.ReadBytes(length));
+                writer.Write(checked(reader.ReadUInt32()+(uint)extra));writer.Write(reader.ReadUInt32());
+            }
+            writer.Write((ushort)key.Length);writer.Write(key);
+            writer.Write(stock.Length+extra);writer.Write(effect.Length);
+            reader.BaseStream.CopyTo(stream);writer.Write(effect);
+            var packed=stream.ToArray();
+            for(int i=0;i<packed.Length;i++) packed[i]^=255;
+            string path=Path.Combine(directory,"qol_memstr.pac");
+            if(File.Exists(path)&&File.ReadAllBytes(path).SequenceEqual(packed))return;
+            string stage=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                File.WriteAllBytes(stage,packed);
+                if(File.Exists(path)) File.Replace(stage,path,null); else File.Move(stage,path);
+            } finally {if(File.Exists(stage)) File.Delete(stage);}
+        }
+    }
+    static string Hash(byte[] b) {using(var h=SHA256.Create()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-","").ToLowerInvariant();}
+    static void Put(byte[] b,int at,byte[] v) {Buffer.BlockCopy(v,0,b,at,v.Length);}
+    static void Int(byte[] b,int at,int v) {Put(b,at,BitConverter.GetBytes(v));}
+    static void Branch(byte[] b,int at,int sourceVA,int targetVA,byte op) {
+        b[at]=op; Int(b,at+1,targetVA-sourceVA-5);
+    }
+    static int[] Order() {
+        var ids=Enumerable.Range(0,Names.Length).ToList();
+        using(var rng=RandomNumberGenerator.Create()) {
+            var keys=new byte[4]; var order=new List<int>();
+            // Include small point costs so a new character can select any level 1..5.
+            while(ids.Count>0) {
+                var pool=ids.Where(i=>order.Count>=2 || Points[i]==order.Count+1).ToArray();
+                rng.GetBytes(keys); int pick=pool[BitConverter.ToUInt32(keys,0)%(uint)pool.Length];
+                order.Add(pick); ids.Remove(pick);
+            }
+            return order.ToArray();
+        }
+    }
+    static byte[] Build(byte[] original,int[] order) {
+        if(Hash(original)!=OriginalHash) throw new InvalidDataException("游戏版本不匹配。仅支持 Steam 正式版 1.1.260204。");
+        if(order.Length!=Names.Length || !order.OrderBy(i=>i).SequenceEqual(Enumerable.Range(0,Names.Length))) throw new InvalidDataException("本地 Mod 配置无效。");
+        var section=new List<byte>();
+        using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("victory.bin"))
+        using(var m=new MemoryStream()) {s.CopyTo(m);section.AddRange(m.ToArray());}
+        foreach(int i in order) {section.Add((byte)Points[i]);section.Add((byte)Names[i].Length);section.AddRange(Bytes(Names[i]));section.Add(0);}
+        section.Add(0);
+        section.AddRange(new byte[0x400-section.Count]);
+        section.AddRange(Resource("hand_feedback.bin"));
+        section.AddRange(new byte[0xa00-section.Count]);
+        section.AddRange(Bytes("qol_red_glow"));
+        section.AddRange(new byte[0xa10-section.Count]);
+        section.AddRange(Bytes(AlertAsset));section.Add(0);
+        int rawSize=(section.Count+511)&~511;
+        const int stateRawSize=512;
+        var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
+        // The stock score-to-experience multiplier is 0.25. QOL makes all
+        // card and artifact experience gains five times faster.
+        Put(b,0xabbcc0,new byte[]{0x00,0x00,0xa0,0x3f});
+        // Add a read/execute-only section without modifying any existing section layout.
+        int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
+        Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
+        // The scoped affordability result lives on a separate writable page.
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,8);Int(b,h+12,CodeVA-0x400000+4096);
+        Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
+        b[0x17e]=8;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize);
+        Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
+        Int(b,0x190+56,CodeVA-0x400000+8192);Int(b,0x190+64,0);
+        // Original setter and dirty flag are retained. The helper returns ZF when no award is due.
+        Branch(b,0x549838,0x94a438,CodeVA,0xe8);Put(b,0x54983d,new byte[]{0x74,0x1a,0x90});
+        b[0x592ed2]=9;b[0x592eee]=9;
+        Branch(b,0x592efc,0x993afc,CodeVA+0x72,0xe8);b[0x592f01]=0x90;
+        Branch(b,0x593218,0x993e18,CodeVA+0x9e,0xe9);
+        Array.Clear(b,0xab4c34,16);Put(b,0xab4c34,Bytes(ProfileFolder));
+        Put(b,0xaa297c,Bytes("qol_memstr"));
+        Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
+        Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
+        Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);
+        Branch(b,0x4035bb,0x8041bb,CodeVA+0x532,0xe9);
+        Branch(b,0x5b5160,0x9b5d60,CodeVA+0x54c,0xe9);
+        b[0x5b5165]=0x90;
+        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x624,0xe9);
+        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x64b,0xe9);
+        Branch(b,0x30b390,0x70bf90,CodeVA+0x65d,0xe9);
+        Branch(b,0x30b456,0x70c056,CodeVA+0x678,0xe9);
+        Branch(b,0x30b49c,0x70c09c,CodeVA+0x68d,0xe9);
+        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x69d,0xe9);
+        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x6a9,0xe9);
+        Branch(b,0x5b3766,0x9b4366,CodeVA+0x6f7,0xe9);
+        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x70e,0xe9);
+        Branch(b,0x4353e7,0x835fe7,CodeVA+0x72b,0xe9);
+        b[0x5b8905]=0x30;
+        Branch(b,0x5b8934,0x9b9534,CodeVA+0x794,0xe9);
+        Branch(b,0x4341d0,0x834dd0,CodeVA+0x824,0xe9);
+        return b;
+    }
+    static string Game() {
+        var steam=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string;
+        if(steam!=null) {
+            var libraries=new List<string>{steam};
+            string list=Path.Combine(steam,"steamapps","libraryfolders.vdf");
+            if(File.Exists(list)) foreach(Match m in Regex.Matches(File.ReadAllText(list),"\"path\"\\s+\"([^\"]+)\"")) libraries.Add(m.Groups[1].Value.Replace(@"\\",@"\"));
+            foreach(string lib in libraries) {string dir=Path.Combine(lib,"steamapps","common","HELLCARD");if(File.Exists(Path.Combine(dir,"HELLCARD.exe")))return dir;}
+        }
+        throw new FileNotFoundException("找不到 Steam 版 HELLCARD 安装目录。");
+    }
+    static void CopyProfile(string from,string to) {
+        Directory.CreateDirectory(to);
+        foreach(string p in Directory.GetDirectories(from)) {
+            var info=new DirectoryInfo(p);
+            if((info.Attributes&FileAttributes.ReparsePoint)!=0) throw new IOException("存档含重解析点，无法安全复制。");
+            CopyProfile(p,Path.Combine(to,info.Name));
+        }
+        foreach(string p in Directory.GetFiles(from)) {
+            if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new IOException("存档含重解析点。");
+            if(Path.GetExtension(p).Equals(".txt",StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p)=="steam_autocloud.vdf")continue;
+            File.Copy(p,Path.Combine(to,Path.GetFileName(p)));
+        }
+    }
+    static void InitProfile(string root) {
+        if(Directory.Exists(root)) {
+            if(!File.Exists(Path.Combine(root,Marker)))throw new IOException("目标存档目录已存在，缺少本 Mod 标记。");
+            return;
+        }
+        string stage=root+"."+Guid.NewGuid().ToString("N");
+        string from=Path.Combine(Path.GetDirectoryName(root),"R2G_Hellcard");
+        Directory.CreateDirectory(stage);
+        if(Directory.Exists(from)) CopyProfile(from,stage);
+        File.WriteAllText(Path.Combine(stage,Marker),string.Join(",",Order()));
+        Directory.Move(stage,root);
+    }
+    static void Prepare(string dir,string profile) {
+        byte[] original=File.ReadAllBytes(Path.Combine(dir,"HELLCARD.exe"));
+        if(Hash(original)!=OriginalHash) throw new InvalidDataException("正式版文件与已验证版本不匹配。");
+        InitProfile(profile);
+        var order=File.ReadAllText(Path.Combine(profile,Marker)).Split(',').Select(int.Parse).ToArray();
+        byte[] copy=Build(original,order);
+        PrepareEffects(dir);
+        string path=Path.Combine(dir,CopyName);
+        if(File.Exists(path)) {
+            if(Hash(File.ReadAllBytes(path))==Hash(copy)) return;
+            string backup=path+".previous";
+            if(File.Exists(backup)) File.Delete(backup);
+            File.Move(path,backup);
+        }
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try { File.WriteAllBytes(temp,copy); File.Move(temp,path); }
+        catch { if(File.Exists(temp)) File.Delete(temp); throw; }
+    }
+    static int Main(string[] args) {
+        try {
+            Console.Title="Hell Card QOL";
+            bool prepareOnly=args.Contains("--prepare");
+            using(var mutex=new Mutex(false,@"Local\HellcardQolPrepare")) {
+                try {if(!mutex.WaitOne(0))throw new IOException("启动器正在运行。");} catch(AbandonedMutexException) {}
+                if(Process.GetProcessesByName("HELLCARD").Length+Process.GetProcessesByName("HELLCARD_QOL").Length>0)throw new IOException("请先退出正在运行的 HELLCARD，再启动 Mod。");
+                string dir=Game();string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ProfileFolder);
+                Prepare(dir,profile);
+                Console.WriteLine("Hell Card QOL 已就绪。Mod 存档目录为 "+profile);
+                if(!prepareOnly) {
+                    var start=new ProcessStartInfo(Path.Combine(dir,CopyName)){WorkingDirectory=dir,UseShellExecute=false};
+                    start.EnvironmentVariables["SteamAppId"]="1201540";start.EnvironmentVariables["SteamGameId"]="1201540";
+                    Process.Start(start);
+                }
+            }
+            return 0;
+        } catch(Exception e) {
+            Console.Error.WriteLine(e.Message);
+            if(args.Length==0 && !Console.IsInputRedirected){Console.WriteLine("按回车键关闭。");Console.ReadLine();}
+            return 1;
+        }
+    }
+}

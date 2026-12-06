@@ -5,6 +5,8 @@ start:
 entry_offsets:
  .long resource_choice-start, preview-start, damage_total-start
  .long second_pass-start, end_targeting-start, glow_alpha-start, finish_tick-start
+ .long arrow_color-start
+ .set stock_glow_scale, 0x3f8ccccd
 
 base:
  call pc
@@ -294,8 +296,8 @@ exchange:
  mov [esi+0x37], al
  test eax, eax
  jz done
- mov dword ptr [edx+0x6c], 0x3f800000
- mov dword ptr [edx+0x70], 0x3f800000
+ mov dword ptr [edx+0x6c], stock_glow_scale
+ mov dword ptr [edx+0x70], stock_glow_scale
  jmp done
 no_gold:
  xor eax, eax
@@ -309,12 +311,30 @@ done:
 glow_alpha:
  cmp byte ptr [ecx+0x37], 1
  jne alpha_ready
- push 0x3f800000
+ push stock_glow_scale
  movss xmm1, [esp]
  add esp, 4
 alpha_ready:
  movss [eax+0x6c], xmm1
  jmp 0x835fec
+
+; Keep the native empty-ground color and the alpha of each arrow segment.
+arrow_color:
+ mov esi, [esp+0x24]
+ cmp edx, 0x80
+ jne arrow_ready
+ push eax
+ push edx
+ call state
+ cmp [eax+8], esi
+ pop edx
+ pop eax
+ jne arrow_ready
+ mov dword ptr [esp+0x40], 0xbd
+ mov edx, 0x12
+arrow_ready:
+ mov [esp+0x44], edx
+ jmp 0x8dd766
 
 gold_name:
  .asciz "qol_gold_glow"

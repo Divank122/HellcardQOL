@@ -133,6 +133,7 @@ class HellcardQol {
         Branch(b,0x4d8082,0x8d8c82,glowEntry(4),0xe9);
         Branch(b,0x4353e7,0x835fe7,glowEntry(5),0xe9);
         Branch(b,0x4d822c,0x8d8e2c,glowEntry(6),0xe9);
+        Branch(b,0x4dcb5e,0x8dd75e,glowEntry(7),0xe9);
         Branch(b,0x1a1527,0x5a2127,hitTest,0xe8);
         Branch(b,0x19fb7e,0x5a077e,remember,0xe8);
         Branch(b,0x1a02bc,0x5a0ebc,remember,0xe8);
@@ -175,6 +176,10 @@ class HellcardQol {
         Put(b,0xaa297c,Bytes("qol_memstr"));
         // Once a monster passes the native hover checks, show its tooltip this frame.
         Put(b,0x6130b1,new byte[]{0x90,0x90}); // skip the delay branch (jb 0xa13d2a)
+        // Monster damage-number opacity is cubic in a 0..1 timer. Use the
+        // stock +20/-20 float constants for a 50 ms fade in either direction.
+        Int(b,0x61321c,0xebcf00);
+        Int(b,0x613226,0xebd304);
         // Characters have their own hover timer and tooltip.
         Put(b,0x5886b1,new byte[]{0x90,0x90,0x90,0x90,0x90,0x90});
         // The dungeon camera updates the same projection used for drawing and picking.

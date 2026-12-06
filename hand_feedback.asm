@@ -1,44 +1,30 @@
 ; HELLCARD 1.1.260204. Each hook runs on the game's own UI thread.
 ; The launcher links these entry points at 0x10c9400.
-attach_red:
- push 2
- call attach_glow
- push 3
- call attach_glow
- pop edi
- pop esi
- pop ebx
- mov esp, ebp
- pop ebp
- ret
+feedback_start:
+ jmp attach_red
+ jmp select_resource
+ jmp update_red
 
-attach_glow:
+attach_red:
  mov eax, [ebx]
  mov esi, [eax+0x18]
  push 0x50
  call 0xb29bd2
  add esp, 4
  mov ecx, eax
- push dword ptr [esp+4]
+ push 2
  call attach_pc
 attach_pc:
  pop edx
- add edx, 0x8d1
- cmp dword ptr [esp], 3
- jne glow_name_ready
- add edx, 0x30
-glow_name_ready:
+ .set red_name_delta, 0x10c9a00-attach_pc
+ add edx, red_name_delta
  push edx
  call 0x836030
- ; Keep the extra sprite collapsed until the first hand validation.
+ ; This child holds the inactive particle. Only the game's blue_glow
+ ; attachment renders a visible highlight, including when it renders red.
  mov dword ptr [eax+0x40], 0
  mov dword ptr [eax+0x44], 0
- mov byte ptr [eax+0x35], 0
- cmp dword ptr [esp+4], 3
- jne glow_layer_ready
- ; Draw the transparent rim above the card background and below text.
- mov dword ptr [eax+0x30], 2
-glow_layer_ready:
+ mov word ptr [eax+0x35], 0
  mov edx, [eax+0x28]
  test edx, edx
  jz add_child
@@ -51,21 +37,21 @@ add_child:
  push eax
  mov ecx, ebx
  call esi
- ret 4
+ pop edi
+ pop esi
+ pop ebx
+ mov esp, ebp
+ pop ebp
+ ret
 
 select_resource:
  cmp dword ptr [ebp+0xc], 2
- jb resource_ready
- cmp dword ptr [ebp+0xc], 3
- ja resource_ready
+ jne resource_ready
  call path_pc
 path_pc:
  pop edx
- add edx, 0x877
- cmp dword ptr [ebp+0xc], 3
- jne glow_path_ready
- add edx, 0x30
-glow_path_ready:
+ .set red_path_delta, 0x10c9a10-path_pc
+ add edx, red_path_delta
  mov [esp], edx
 resource_ready:
  mov dword ptr [ecx], 0
@@ -82,23 +68,13 @@ update_red:
  jz get_child
  cmp byte ptr [ebx+0x108], 0
  je get_child
- ; Same 1.1x final scale as the stock active blue glow.
- mov edi, 0x3f8ccccd
+ inc edi
 get_child:
  mov ecx, esi
- mov eax, [ecx]
- push 1
- call type_pc
-type_pc:
- pop edx
- lea ecx, [edx - 0x14a185]
- push ecx
- lea ecx, [edx + 0x823]
- push ecx
- mov ecx, esi
- call dword ptr [eax+0x30]
+ call find_red_glow
  test eax, eax
  jz updated
+ mov ebp, eax
  ; Bits 0-3 select the extra cost labels. Bit 4 selects the mana label.
  xor ecx, ecx
  test edi, edi
@@ -107,38 +83,39 @@ type_pc:
  and cl, 0x1f
 cost_state_ready:
  cmp [eax+0x35], cl
- je scale_update
+ je select_glow
  mov [eax+0x35], cl
  mov byte ptr [esi+0x15c], 0
  mov byte ptr [esi+0x18c], 0
  mov byte ptr [esi+0x1bc], 0
  mov byte ptr [esi+0x1ec], 0
-scale_update:
- mov [eax+0x44], edi
- mov [eax+0x40], edi
-updated:
+select_glow:
+ mov ecx, edi
+ cmp [ebp+0x36], cl
+ je updated
  mov ecx, esi
- mov eax, [ecx]
- push 1
- call inner_pc
-inner_pc:
- pop edx
- lea ecx, [edx - 0x14a1df]
- push ecx
- lea ecx, [edx + 0x7f9]
- push ecx
- mov ecx, esi
- call dword ptr [eax+0x30]
+ call find_blue_glow
  test eax, eax
- jz glow_updated
- xor edx, edx
- test edi, edi
- jz inner_scale_ready
- mov edx, 0x3f800000
-inner_scale_ready:
- mov [eax+0x40], edx
- mov [eax+0x44], edx
-glow_updated:
+ jz updated
+ mov edx, [eax+0x28]
+ mov ebx, [ebp+0x28]
+ test edx, edx
+ jz updated
+ test ebx, ebx
+ jz updated
+ ; Exchange the two owned particle references on the UI thread. The native
+ ; attachment retains its transform, draw order and current transition.
+ mov ecx, [edx+0x6c]
+ mov [ebx+0x6c], ecx
+ mov ecx, [edx+0x70]
+ mov [ebx+0x70], ecx
+ mov dword ptr [edx+0x6c], 0
+ mov dword ptr [edx+0x70], 0
+ mov [eax+0x28], ebx
+ mov [ebp+0x28], edx
+ mov ecx, edi
+ mov [ebp+0x36], cl
+updated:
  popad
  popfd
  ret
@@ -165,23 +142,11 @@ draw_feedback:
  mov ebx, ecx
  sub esp, 12
  movss [ebp-16], xmm1
- mov eax, [ecx]
- push 1
- call draw_pc
-draw_pc:
- pop edx
- lea ecx, [edx - 0x14a23c]
- push ecx
- lea ecx, [edx + 0x76c]
- push ecx
- mov ecx, ebx
- call dword ptr [eax+0x30]
+ call find_red_glow
  mov ecx, [ebx+0x148]
  mov [ebp-12], ecx
  test eax, eax
  jz draw_card
- cmp dword ptr [eax+0x44], 0
- je draw_card
  test byte ptr [eax+0x35], 0x10
  je draw_card
  and dword ptr [ebx+0x148], 0xff000000
@@ -267,17 +232,7 @@ save_parts_mask:
 draw_extra_cost:
  push edx
  mov ecx, edi
- mov edx, [edi]
- push 1
- call extra_pc
-extra_pc:
- pop eax
- lea ecx, [eax - 0x14a33c]
- push ecx
- lea ecx, [eax + 0x66c]
- push ecx
- mov ecx, edi
- call dword ptr [edx+0x30]
+ call find_red_glow
  mov word ptr [esp+0x1e], 0
  test eax, eax
  jz extra_color_ready
@@ -323,17 +278,7 @@ color_extra_glyph:
  push ecx
  push edx
  mov ecx, [esi+0xc]
- mov edx, [ecx]
- push 1
- call glyph_pc
-glyph_pc:
- pop eax
- lea ecx, [eax - 0x14a3c0]
- push ecx
- lea ecx, [eax + 0x5e8]
- push ecx
- mov ecx, [esi+0xc]
- call dword ptr [edx+0x30]
+ call find_red_glow
  test eax, eax
  jz glyph_ready
  movzx edx, byte ptr [eax+0x35]
@@ -410,7 +355,8 @@ check_displayed_parts:
  call combine_pc
 combine_pc:
  pop edx
- sub edx, 0x15449b
+ .set combine_type_delta, 0xf75350-combine_pc
+ add edx, combine_type_delta
  push edx
  push 0
  call dword ptr [eax+0x30]
@@ -421,7 +367,8 @@ combine_pc:
  call cast_pc
 cast_pc:
  pop edx
- sub edx, 0x1544b5
+ .set cast_type_delta, 0xf75350-cast_pc
+ add edx, cast_type_delta
  push edx
  call dword ptr [eax]
  test eax, eax
@@ -452,5 +399,47 @@ state_address:
  call state_pc
 state_pc:
  pop edx
- add edx, 0x7c2
+ .set state_delta, 0x10ca000-state_pc
+ add edx, state_delta
+ ret
+
+; The native hand update already recorded the real playability result.
+; Use its highlighted shadow and foreground scales when red is selected.
+blocked_hand_glow:
+ push ecx
+ call find_red_glow
+ pop ecx
+ xor edx, edx
+ test eax, eax
+ jz hand_glow_off
+ cmp byte ptr [eax+0x36], 0
+ je hand_glow_off
+ jmp 0x834bc0
+hand_glow_off:
+ jmp 0x834d20
+
+find_blue_glow:
+ call blue_key_pc
+blue_key_pc:
+ pop edx
+ .set blue_key_delta, 0xe0bd00-blue_key_pc
+ add edx, blue_key_delta
+ jmp find_glow
+find_red_glow:
+ call red_key_pc
+red_key_pc:
+ pop edx
+ .set red_key_delta, 0x10c9a00-red_key_pc
+ add edx, red_key_delta
+find_glow:
+ push 1
+ call glow_type_pc
+glow_type_pc:
+ pop eax
+ .set glow_type_delta, 0xf7f358-glow_type_pc
+ add eax, glow_type_delta
+ push eax
+ push edx
+ mov eax, [ecx]
+ call dword ptr [eax+0x30]
  ret

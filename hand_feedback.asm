@@ -16,7 +16,7 @@ attach_red:
  call attach_pc
 attach_pc:
  pop edx
- .set red_name_delta, 0x10c9a00-attach_pc
+ .set red_name_delta, 0x10c9e00-attach_pc
  add edx, red_name_delta
  push edx
  call 0x836030
@@ -50,7 +50,7 @@ select_resource:
  call path_pc
 path_pc:
  pop edx
- .set red_path_delta, 0x10c9a10-path_pc
+ .set red_path_delta, 0x10c9e10-path_pc
  add edx, red_path_delta
  mov [esp], edx
 resource_ready:
@@ -153,10 +153,21 @@ draw_feedback:
  ; The cost text renderer takes RGB with red in the high color byte.
  or dword ptr [ebx+0x148], 0x00ff5050
 draw_card:
- movss xmm1, [ebp-16]
- mov ecx, ebx
  push dword ptr [ebp+12]
  push dword ptr [ebp+8]
+ call state_address
+ mov eax, [edx+8]
+ test eax, eax
+ jz draw_position_ready
+ cmp [eax+4], ebx
+ jne draw_position_ready
+ movq xmm0, qword ptr [esp]
+ movq xmm1, qword ptr [edx+28]
+ addps xmm0, xmm1
+ movq qword ptr [esp], xmm0
+draw_position_ready:
+ movss xmm1, [ebp-16]
+ mov ecx, ebx
  call stock_drawing
  mov ecx, [ebp-12]
  mov [ebx+0x148], ecx
@@ -429,7 +440,7 @@ find_red_glow:
  call red_key_pc
 red_key_pc:
  pop edx
- .set red_key_delta, 0x10c9a00-red_key_pc
+ .set red_key_delta, 0x10c9e00-red_key_pc
  add edx, red_key_delta
 find_glow:
  push 1
@@ -443,3 +454,243 @@ glow_type_pc:
  mov eax, [ecx]
  call dword ptr [eax+0x30]
  ret
+
+; Gesture state follows the 8-byte affordability scope on the writable page.
+; +8 weak card, +12 input owner (identity only), +16 phase, +20/+24 mouse
+; origin, +28/+32 draw offset, +36 hold time or remaining return time.
+.set pressed, 1
+.set held, 2
+.set latched, 3
+.set returning, 4
+.set lift_bits, 0x41000000       ; 8 game UI units
+.set radius_bits, 0x42900000     ; 72 game UI units
+.set slop_squared, 0x42100000    ; 6 units squared
+.set hold_seconds, 0x3e4ccccd    ; native click/hold boundary, 0.2 s
+.set return_seconds, 0x3e0f5c29  ; 0.14 s
+
+dispatch_hand_hover:
+ ; EAX is the stock highlight, EDI is the stock drag candidate, ESI is
+ ; the hand. Preserve the two decisions unless a blocked gesture owns them.
+ push eax
+ push edi
+ push ebx
+ mov edi, [esp+0x3c]
+ call state_address
+ mov ebx, edx
+ cmp dword ptr [ebx+8], 0
+ je begin_hand_press
+ cmp [ebx+12], edi
+ jne dispatch_native
+ mov edx, [ebx+8]
+ mov edx, [edx+4]
+ test edx, edx
+ jz forget_gesture
+ ; A move to a discard pile can precede destruction of the card view.
+ mov eax, [esi+0xcc]
+check_membership:
+ cmp eax, [esi+0xd0]
+ je forget_gesture
+ cmp [eax], edx
+ je owned_card
+ add eax, 4
+ jmp check_membership
+owned_card:
+ ; A new native selection (e.g. keyboard) takes precedence.
+ mov ecx, [esi+0xf0]
+ test ecx, ecx
+ jz keep_card
+ cmp dword ptr [ecx+4], 0
+ jne forget_gesture
+keep_card:
+ mov [esp+8], edx
+ mov dword ptr [esp+4], 0
+ cmp byte ptr [edi+0x4c], 0
+ je check_red_state
+ call clear_native_press
+check_red_state:
+ cmp dword ptr [ebx+16], returning
+ je ease_to_hand
+ mov ecx, [esp+8]
+ call find_red_glow
+ test eax, eax
+ jz start_return
+ cmp byte ptr [eax+0x36], 0
+ je start_return
+ jmp update_gesture
+begin_hand_press:
+ cmp byte ptr [edi+0x4c], 0
+ je dispatch_native
+ cmp dword ptr [esp+4], 0
+ jne dispatch_native
+ mov eax, [edi+0x48]
+ test eax, eax
+ jz dispatch_native
+ mov ecx, [eax+4]
+ test ecx, ecx
+ jz dispatch_native
+ call find_red_glow
+ test eax, eax
+ jz dispatch_native
+ cmp byte ptr [eax+0x36], 0
+ je dispatch_native
+ call mouse_input
+ test eax, eax
+ jz dispatch_native
+ mov ecx, [eax+0x1d8]
+ mov [ebx+20], ecx
+ mov ecx, [eax+0x1dc]
+ mov [ebx+24], ecx
+ mov eax, [edi+0x48]
+ mov eax, [eax+4]
+ mov [esp+8], eax
+ push eax
+ lea ecx, [ebx+8]
+ call 0x5d5900
+ mov [ebx+12], edi
+ mov dword ptr [ebx+16], pressed
+ mov dword ptr [ebx+36], 0
+ mov dword ptr [ebx+28], 0
+ mov dword ptr [ebx+32], 0xc1000000
+ call clear_native_press
+update_gesture:
+ call mouse_input
+ test eax, eax
+ jz start_return
+ cmp byte ptr [eax+0x1f0], 0
+ jne start_return
+ test byte ptr [eax+0xda], 2
+ jnz start_return
+ ; Compute cursor displacement in the same coordinate system as the
+ ; native hand hit test. Clamp even if one frame jumps past the radius.
+ mov ecx, [eax+0x1d8]
+ sub ecx, [ebx+20]
+ cvtsi2ss xmm0, ecx
+ mov ecx, [eax+0x1dc]
+ sub ecx, [ebx+24]
+ cvtsi2ss xmm1, ecx
+ movaps xmm2, xmm0
+ movaps xmm3, xmm1
+ mulss xmm2, xmm2
+ mulss xmm3, xmm3
+ addss xmm2, xmm3
+ mov edx, radius_bits
+ movd xmm3, edx
+ movaps xmm4, xmm3
+ mulss xmm4, xmm4
+ comiss xmm2, xmm4
+ jb within_radius
+ sqrtss xmm2, xmm2
+ divss xmm3, xmm2
+ mulss xmm0, xmm3
+ mulss xmm1, xmm3
+ call store_offset
+ jmp start_return
+within_radius:
+ call store_offset
+ mov edx, [ebx+16]
+ cmp edx, latched
+ jne track_button
+ test byte ptr [eax+0xd9], 2
+ jnz start_return
+ jmp dispatch_native
+track_button:
+ cmp edx, pressed
+ jne check_release
+ movss xmm3, [ebx+36]
+ addss xmm3, [ebp+8]
+ movss [ebx+36], xmm3
+ mov edx, hold_seconds
+ movd xmm4, edx
+ comiss xmm3, xmm4
+ jae mark_held
+ mov edx, slop_squared
+ movd xmm4, edx
+ comiss xmm2, xmm4
+ jb check_release
+mark_held:
+ mov dword ptr [ebx+16], held
+check_release:
+ test byte ptr [eax+0xd9], 1
+ jnz dispatch_native
+ cmp dword ptr [ebx+16], held
+ je start_return
+ mov dword ptr [ebx+16], latched
+ jmp dispatch_native
+start_return:
+ mov dword ptr [ebx+16], returning
+ mov dword ptr [ebx+36], return_seconds
+ jmp dispatch_native
+ease_to_hand:
+ movss xmm1, [ebx+36]
+ movaps xmm0, xmm1
+ subss xmm0, [ebp+8]
+ xorps xmm2, xmm2
+ comiss xmm0, xmm2
+ jbe forget_gesture
+ movss [ebx+36], xmm0
+ divss xmm0, xmm1
+ mulss xmm0, xmm0
+ shufps xmm0, xmm0, 0
+ movq xmm1, qword ptr [ebx+28]
+ mulps xmm1, xmm0
+ movq qword ptr [ebx+28], xmm1
+ jmp dispatch_native
+forget_gesture:
+ call release_gesture
+dispatch_native:
+ pop ebx
+ pop edi
+ ; The remaining stack argument is the chosen highlight. The original
+ ; setter pops it. Resume at the unmodified drag setter.
+ mov ecx, esi
+ mov eax, [ecx]
+ call dword ptr [eax+0xa0]
+ jmp 0x9aeed3
+
+store_offset:
+ mov edx, lift_bits
+ movd xmm3, edx
+ subss xmm1, xmm3
+ movss [ebx+28], xmm0
+ movss [ebx+32], xmm1
+ ret
+clear_native_press:
+ ; A cosmetic pickup must never start targeting or play another card on
+ ; the second click. Release the controller's native pressed-card handle.
+ push 0
+ lea ecx, [edi+0x48]
+ call 0x5d5900
+ ret
+mouse_input:
+ call input_pc
+input_pc:
+ pop eax
+ .set mouse_delta, 0xf6ad34-input_pc
+ mov eax, [eax+mouse_delta]
+ ret
+release_gesture:
+ mov dword ptr [ebx+12], 0
+ mov dword ptr [ebx+16], 0
+ push 0
+ lea ecx, [ebx+8]
+ call 0x5d5900
+ ret
+release_if_owner:
+ push ebx
+ call state_address
+ mov ebx, edx
+ cmp [ebx+12], ecx
+ jne owner_release_done
+ call release_gesture
+owner_release_done:
+ pop ebx
+ ret
+hand_input_disabled:
+ mov ecx, edi
+ call release_if_owner
+ jmp 0x9aeede
+hand_input_destroyed:
+ push ecx
+ call release_if_owner
+ pop ecx
+ jmp 0x543430

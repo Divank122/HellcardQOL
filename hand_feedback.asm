@@ -1,28 +1,44 @@
 ; HELLCARD 1.1.260204. Each hook runs on the game's own UI thread.
 ; The launcher links these entry points at 0x10c9400.
- jmp attach_red
- jmp select_resource
- jmp update_red
-
 attach_red:
+ push 2
+ call attach_glow
+ push 3
+ call attach_glow
+ pop edi
+ pop esi
+ pop ebx
+ mov esp, ebp
+ pop ebp
+ ret
+
+attach_glow:
  mov eax, [ebx]
  mov esi, [eax+0x18]
  push 0x50
  call 0xb29bd2
  add esp, 4
  mov ecx, eax
- push 2
+ push dword ptr [esp+4]
  call attach_pc
 attach_pc:
  pop edx
- add edx, 0x5df
+ add edx, 0x8d1
+ cmp dword ptr [esp], 3
+ jne glow_name_ready
+ add edx, 0x30
+glow_name_ready:
  push edx
  call 0x836030
  ; Keep the extra sprite collapsed until the first hand validation.
  mov dword ptr [eax+0x40], 0
  mov dword ptr [eax+0x44], 0
  mov byte ptr [eax+0x35], 0
- mov word ptr [eax+0x36], 0x4000
+ cmp dword ptr [esp+4], 3
+ jne glow_layer_ready
+ ; Draw the transparent rim above the card background and below text.
+ mov dword ptr [eax+0x30], 2
+glow_layer_ready:
  mov edx, [eax+0x28]
  test edx, edx
  jz add_child
@@ -35,21 +51,21 @@ add_child:
  push eax
  mov ecx, ebx
  call esi
- pop edi
- pop esi
- pop ebx
- mov esp, ebp
- pop ebp
- ret
+ ret 4
 
 select_resource:
- mov word ptr [esi+0x36], 0
  cmp dword ptr [ebp+0xc], 2
- jne resource_ready
+ jb resource_ready
+ cmp dword ptr [ebp+0xc], 3
+ ja resource_ready
  call path_pc
 path_pc:
  pop edx
- add edx, 0x592
+ add edx, 0x877
+ cmp dword ptr [ebp+0xc], 3
+ jne glow_path_ready
+ add edx, 0x30
+glow_path_ready:
  mov [esp], edx
 resource_ready:
  mov dword ptr [ecx], 0
@@ -75,9 +91,9 @@ get_child:
  call type_pc
 type_pc:
  pop edx
- lea ecx, [edx - 0x14a161]
+ lea ecx, [edx - 0x14a185]
  push ecx
- lea ecx, [edx + 0x547]
+ lea ecx, [edx + 0x823]
  push ecx
  mov ecx, esi
  call dword ptr [eax+0x30]
@@ -98,19 +114,31 @@ cost_state_ready:
  mov byte ptr [esi+0x1bc], 0
  mov byte ptr [esi+0x1ec], 0
 scale_update:
- cmp [eax+0x44], edi
- je updated
  mov [eax+0x44], edi
- test edi, edi
- jz hide_red
- ; Start at the ordinary card size and use the native 0.1 second tween.
- mov dword ptr [eax+0x40], 0x3f800000
- mov dword ptr [eax+0x48], 0x41200000
- mov dword ptr [eax+0x4c], 0
- jmp updated
-hide_red:
  mov [eax+0x40], edi
 updated:
+ mov ecx, esi
+ mov eax, [ecx]
+ push 1
+ call inner_pc
+inner_pc:
+ pop edx
+ lea ecx, [edx - 0x14a1df]
+ push ecx
+ lea ecx, [edx + 0x7f9]
+ push ecx
+ mov ecx, esi
+ call dword ptr [eax+0x30]
+ test eax, eax
+ jz glow_updated
+ xor edx, edx
+ test edi, edi
+ jz inner_scale_ready
+ mov edx, 0x3f800000
+inner_scale_ready:
+ mov [eax+0x40], edx
+ mov [eax+0x44], edx
+glow_updated:
  popad
  popfd
  ret
@@ -142,9 +170,9 @@ draw_feedback:
  call draw_pc
 draw_pc:
  pop edx
- lea ecx, [edx - 0x14a204]
+ lea ecx, [edx - 0x14a23c]
  push ecx
- lea ecx, [edx + 0x4a4]
+ lea ecx, [edx + 0x76c]
  push ecx
  mov ecx, ebx
  call dword ptr [eax+0x30]
@@ -244,9 +272,9 @@ draw_extra_cost:
  call extra_pc
 extra_pc:
  pop eax
- lea ecx, [eax - 0x14a304]
+ lea ecx, [eax - 0x14a33c]
  push ecx
- lea ecx, [eax + 0x3a4]
+ lea ecx, [eax + 0x66c]
  push ecx
  mov ecx, edi
  call dword ptr [edx+0x30]
@@ -289,40 +317,6 @@ proto_fill_ready:
  mov dword ptr [eax], 0
  jmp 0x9ad977
 
-; Apply a slow, narrow pulse after the stock glow's scale interpolation.
-; Bit 14 identifies the QOL attachment, with 14 bits for the phase.
-pulse_red_edge:
- test byte ptr [ecx+0x37], 0x40
- jz draw_glow_scale
- cmp dword ptr [ecx+0x44], 0
- je draw_glow_scale
- push edx
- push ebx
- mov edx, 0x46480000
- movd xmm2, edx
- mulss xmm2, xmm3
- cvttss2si edx, xmm2
- movzx ebx, word ptr [ecx+0x36]
- add edx, ebx
- and edx, 0x3fff
- or edx, 0x4000
- mov [ecx+0x36], dx
- and edx, 0x3fff
- sub edx, 0x2000
- mov ebx, edx
- neg edx
- cmovs edx, ebx
- cvtsi2ss xmm2, edx
- mov edx, 0x36400000
- movd xmm0, edx
- mulss xmm2, xmm0
- subss xmm1, xmm2
- pop ebx
- pop edx
-draw_glow_scale:
- movss [eax+0x6c], xmm1
- jmp 0x835fec
-
 ; Cache a colored numeric string for the affected resource label. CUG
 ; parses the same inline RGB control used by localized card descriptions.
 color_extra_glyph:
@@ -334,9 +328,9 @@ color_extra_glyph:
  call glyph_pc
 glyph_pc:
  pop eax
- lea ecx, [eax - 0x14a3f1]
+ lea ecx, [eax - 0x14a3c0]
  push ecx
- lea ecx, [eax + 0x2b7]
+ lea ecx, [eax + 0x5e8]
  push ecx
  mov ecx, [esi+0xc]
  call dword ptr [edx+0x30]
@@ -416,7 +410,7 @@ check_displayed_parts:
  call combine_pc
 combine_pc:
  pop edx
- sub edx, 0x1544cc
+ sub edx, 0x15449b
  push edx
  push 0
  call dword ptr [eax+0x30]
@@ -427,7 +421,7 @@ combine_pc:
  call cast_pc
 cast_pc:
  pop edx
- sub edx, 0x1544e6
+ sub edx, 0x1544b5
  push edx
  call dword ptr [eax]
  test eax, eax
@@ -458,5 +452,5 @@ state_address:
  call state_pc
 state_pc:
  pop edx
- add edx, 0x791
+ add edx, 0x7c2
  ret

@@ -20,6 +20,7 @@ class HellcardQol {
     static readonly int[] Points = {2,1,2,2,3,1,1,2,3,1,2,2,3,2,1,3,1,2,2};
     static byte[] Bytes(string s) {return Encoding.ASCII.GetBytes(s);}
     const string AlertAsset = @"effects\qol_card_alert.cug";
+    const string InnerAsset = @"effects\qol_card_inner.cug";
     static byte[] Resource(string name) {
         using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
         using(var output=new MemoryStream()) {input.CopyTo(output);return output.ToArray();}
@@ -27,22 +28,30 @@ class HellcardQol {
     static void PrepareEffects(string directory) {
         var stock=File.ReadAllBytes(Path.Combine(directory,"ccg_memstr.pac"));
         for(int i=0;i<stock.Length;i++) stock[i]^=255;
-        byte[] key=Bytes(AlertAsset), effect=Resource("qol_card_alert.cug");
-        int extra=2+key.Length+8;
+        string[] names={AlertAsset,InnerAsset,@"textures\qol_rims0.tex",
+            @"textures\qol_rims0.png",@"textures\qol_rims0.png_ex"};
+        byte[][] keys=names.Select(Bytes).ToArray();
+        byte[][] assets=names.Select(name=>Resource(Path.GetFileName(name))).ToArray();
+        int extra=keys.Sum(key=>2+key.Length+8);
         using(var stream=new MemoryStream())
         using(var writer=new BinaryWriter(stream))
         using(var reader=new BinaryReader(new MemoryStream(stock))) {
             int count=reader.ReadInt32();
             if(count<1||count>100000) throw new InvalidDataException("资源包目录无效。");
-            writer.Write(count+1);
+            writer.Write(count+keys.Length);
             for(int i=0;i<count;i++) {
                 ushort length=reader.ReadUInt16();
                 writer.Write(length);writer.Write(reader.ReadBytes(length));
                 writer.Write(checked(reader.ReadUInt32()+(uint)extra));writer.Write(reader.ReadUInt32());
             }
-            writer.Write((ushort)key.Length);writer.Write(key);
-            writer.Write(stock.Length+extra);writer.Write(effect.Length);
-            reader.BaseStream.CopyTo(stream);writer.Write(effect);
+            int assetOffset=stock.Length+extra;
+            for(int i=0;i<keys.Length;i++) {
+                writer.Write((ushort)keys[i].Length);writer.Write(keys[i]);
+                writer.Write(assetOffset);writer.Write(assets[i].Length);
+                assetOffset+=assets[i].Length;
+            }
+            reader.BaseStream.CopyTo(stream);
+            foreach(byte[] asset in assets)writer.Write(asset);
             var packed=stream.ToArray();
             for(int i=0;i<packed.Length;i++) packed[i]^=255;
             string path=Path.Combine(directory,"qol_memstr.pac");
@@ -87,6 +96,10 @@ class HellcardQol {
         section.AddRange(Bytes("qol_red_glow"));
         section.AddRange(new byte[0xa10-section.Count]);
         section.AddRange(Bytes(AlertAsset));section.Add(0);
+        section.AddRange(new byte[0xd30-section.Count]);
+        section.AddRange(Bytes("qol_inner_glow"));
+        section.AddRange(new byte[0xd40-section.Count]);
+        section.AddRange(Bytes(InnerAsset));section.Add(0);
         int rawSize=(section.Count+511)&~511;
         const int stateRawSize=512;
         var b=new byte[SectionOffset+rawSize+stateRawSize];Put(b,0,original);Put(b,SectionOffset,section.ToArray());
@@ -110,23 +123,22 @@ class HellcardQol {
         Array.Clear(b,0xab4c34,16);Put(b,0xab4c34,Bytes(ProfileFolder));
         Put(b,0xaa297c,Bytes("qol_memstr"));
         Branch(b,0x43439a,0x834f9a,CodeVA+0x400,0xe9);
-        Branch(b,0x435532,0x836132,CodeVA+0x402,0xe9);
-        Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x404,0xe8);
-        Branch(b,0x4035bb,0x8041bb,CodeVA+0x52b,0xe9);
-        Branch(b,0x5b5160,0x9b5d60,CodeVA+0x545,0xe9);
+        Branch(b,0x435532,0x836132,CodeVA+0x488,0xe9);
+        Branch(b,0x4e7e4b,0x8e8a4b,CodeVA+0x4b7,0xe8);
+        Branch(b,0x4035bb,0x8041bb,CodeVA+0x563,0xe9);
+        Branch(b,0x5b5160,0x9b5d60,CodeVA+0x57d,0xe9);
         b[0x5b5165]=0x90;
-        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x5cb,0xe9);
-        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x5f2,0xe9);
-        Branch(b,0x30b390,0x70bf90,CodeVA+0x604,0xe9);
-        Branch(b,0x30b456,0x70c056,CodeVA+0x61f,0xe9);
-        Branch(b,0x30b49c,0x70c09c,CodeVA+0x634,0xe9);
-        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x644,0xe9);
-        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x650,0xe9);
-        Branch(b,0x5b3766,0x9b4366,CodeVA+0x69e,0xe9);
-        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x6b5,0xe9);
-        Branch(b,0x4353e7,0x835fe7,CodeVA+0x6d2,0xe9);
+        Branch(b,0x2f1309,0x6f1f09,CodeVA+0x603,0xe9);
+        Branch(b,0x30b0f2,0x70bcf2,CodeVA+0x62a,0xe9);
+        Branch(b,0x30b390,0x70bf90,CodeVA+0x63c,0xe9);
+        Branch(b,0x30b456,0x70c056,CodeVA+0x657,0xe9);
+        Branch(b,0x30b49c,0x70c09c,CodeVA+0x66c,0xe9);
+        Branch(b,0x30b0d7,0x70bcd7,CodeVA+0x67c,0xe9);
+        Branch(b,0x5b601c,0x9b6c1c,CodeVA+0x688,0xe9);
+        Branch(b,0x5b3766,0x9b4366,CodeVA+0x6d6,0xe9);
+        Branch(b,0x5acd6e,0x9ad96e,CodeVA+0x6ed,0xe9);
         b[0x5b8905]=0x30;
-        Branch(b,0x5b8934,0x9b9534,CodeVA+0x73b,0xe9);
+        Branch(b,0x5b8934,0x9b9534,CodeVA+0x70a,0xe9);
         return b;
     }
     static string Game() {

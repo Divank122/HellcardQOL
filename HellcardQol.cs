@@ -10,6 +10,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
+[assembly: AssemblyTitle("Hellcard QOL")]
+[assembly: AssemblyProduct("Hellcard QOL")]
+[assembly: AssemblyDescription("Unofficial quality-of-life mod for Hellcard")]
+[assembly: AssemblyCopyright("Original mod code © 2026 Divank122 and contributors")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
 class HellcardQol {
     const string OriginalHash = "b13589add766a7b076ba70a8e079c8f7a92598db9e9b3bc5728cf18cbf1a3a2a";
     const string CopyName = "Hellcard_QOL.exe";

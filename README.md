@@ -20,7 +20,7 @@ Hellcard 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 
 ## 启动与更新
 
-1. 确认 Windows 上已通过 Steam 安装支持的 Hellcard 版本，并退出正在运行的游戏。
+1. 从 [GitHub Releases](https://github.com/Divank122/HellcardQOL/releases/latest) 下载启动器，确认已安装 Windows Steam 版 Hellcard 1.1.260204 并退出游戏。
 2. 双击 `Hellcard QOL.exe`。启动器会自动查找 Steam 游戏目录，生成并启动模组版。
 3. 以后继续通过该启动器进入模组版。更新时，退出游戏后运行新版启动器即可，模组存档会继续使用。
 
@@ -43,3 +43,9 @@ Hellcard 的本地易用性模组，适用于 Windows Steam 正式版 **1.1.2602
 ```
 
 修改任一 `.asm` 文件后，需先重新汇编相应的 `.bin`，并核对 `HellcardQol.cs` 中的入口偏移，再重新编译启动器。
+
+## 版权与署名
+
+Hellcard QOL 是玩家独立制作的非官方模组。模组的原创代码和文档 © 2026 Divank122 及相应贡献者。
+
+Hellcard 由 Thing Trunk 开发、Skystone Games 发行。游戏名称、原版程序、美术、音效、语音及其他原作内容的权利归各自权利人所有，包括模组特效引用或改编的原作素材。发布包提供模组启动器，使用时需自行安装正版游戏。[Hellcard 官方 Steam 页面](https://store.steampowered.com/app/1201540/HELLCARD/)

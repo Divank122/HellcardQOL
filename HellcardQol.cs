@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Hellcard QOL")]
 [assembly: AssemblyDescription("Unofficial quality-of-life mod for Hellcard")]
 [assembly: AssemblyCopyright("Original mod code © 2026 Divank122 and contributors")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 class HellcardQol {
     const string OriginalHash = "b13589add766a7b076ba70a8e079c8f7a92598db9e9b3bc5728cf18cbf1a3a2a";
@@ -42,19 +42,36 @@ class HellcardQol {
             int count=reader.ReadInt32();
             if(count<1||count>100000) throw new InvalidDataException("资源包目录无效。");
             writer.Write(count+paths.Length);
+            var menus = new List<byte[]>();
+            int effectOffset = checked(stock.Length + extra);
+            int menuOffset = checked(effectOffset + effects.Sum(effect => effect.Length));
             for(int i=0;i<count;i++) {
                 ushort length=reader.ReadUInt16();
-                writer.Write(length);writer.Write(reader.ReadBytes(length));
-                writer.Write(checked(reader.ReadUInt32()+(uint)extra));writer.Write(reader.ReadUInt32());
+                byte[] key=reader.ReadBytes(length);
+                int source=reader.ReadInt32(), size=reader.ReadInt32();
+                string name=Encoding.ASCII.GetString(key);
+                writer.Write(length);writer.Write(key);
+                if(name==@"frames\options_menu\options_menu.proto_frm" ||
+                   name==@"frames\options_menu\options_menu_big.proto_frm") {
+                    var frame = new byte[size];
+                    Buffer.BlockCopy(stock,source,frame,0,size);
+                    var menu = ProgressMenu.Build(frame);
+                    menus.Add(menu);
+                    writer.Write(menuOffset);writer.Write(menu.Length);
+                    menuOffset = checked(menuOffset + menu.Length);
+                } else {
+                    writer.Write(checked(source+extra));writer.Write(size);
+                }
             }
-            int offset=stock.Length+extra;
+            if(menus.Count!=2) throw new InvalidDataException("找不到完整的设置菜单。");
             for(int i=0;i<paths.Length;i++) {
-                byte[] key=Bytes(paths[i]);
+                byte[] key=Bytes(paths[i]), effect=effects[i];
                 writer.Write((ushort)key.Length);writer.Write(key);
-                writer.Write(offset);writer.Write(effects[i].Length);offset+=effects[i].Length;
+                writer.Write(effectOffset);writer.Write(effect.Length);effectOffset+=effect.Length;
             }
             reader.BaseStream.CopyTo(stream);
             foreach(var effect in effects) writer.Write(effect);
+            foreach(var menu in menus) writer.Write(menu);
             var packed=stream.ToArray();
             for(int i=0;i<packed.Length;i++) packed[i]^=255;
             string path=Path.Combine(directory,"qol_memstr.pac");
@@ -72,11 +89,11 @@ class HellcardQol {
     static void Branch(byte[] b,int at,int sourceVA,int targetVA,byte op) {
         b[at]=op; Int(b,at+1,targetVA-sourceVA-5);
     }
-    static int[] Order() {
+    static int[] LegacyOptionOrder() {
         var ids=Enumerable.Range(0,Names.Length).ToList();
         using(var rng=RandomNumberGenerator.Create()) {
             var keys=new byte[4]; var order=new List<int>();
-            // Include small point costs so a new character can select any level 1..5.
+            // Older launchers expect this permutation in the profile marker.
             while(ids.Count>0) {
                 var pool=ids.Where(i=>order.Count>=2 || Points[i]==order.Count+1).ToArray();
                 rng.GetBytes(keys); int pick=pool[BitConverter.ToUInt32(keys,0)%(uint)pool.Length];
@@ -85,14 +102,10 @@ class HellcardQol {
             return order.ToArray();
         }
     }
-    static byte[] Build(byte[] original,int[] order) {
+    static byte[] Build(byte[] original) {
         if(Hash(original)!=OriginalHash) throw new InvalidDataException("游戏版本不匹配。仅支持 Steam 正式版 1.1.260204。");
-        if(order.Length!=Names.Length || !order.OrderBy(i=>i).SequenceEqual(Enumerable.Range(0,Names.Length))) throw new InvalidDataException("本地 Mod 配置无效。");
-        var section=new List<byte>();
-        using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("victory.bin"))
-        using(var m=new MemoryStream()) {s.CopyTo(m);section.AddRange(m.ToArray());}
-        foreach(int i in order) {section.Add((byte)Points[i]);section.Add((byte)Names[i].Length);section.AddRange(Bytes(Names[i]));section.Add(0);}
-        section.Add(0);
+        byte[] victory=Resource("victory.bin");
+        var section=new List<byte>(victory);
         section.AddRange(new byte[0x2b0-section.Count]);
         section.AddRange(Resource("fullscreen.bin"));
         section.AddRange(new byte[0x400-section.Count]);
@@ -113,11 +126,22 @@ class HellcardQol {
         byte[] stagePath=Encoding.Unicode.GetBytes(displayFile+".tmp\0");
         int glowState=(64+pinPath.Length+3)&~3, displayState=glowState+12;
         int stateSize=displayState+84+displayPath.Length+stagePath.Length, stateRawSize=(stateSize+511)&~511;
-        if(stateSize>4096) throw new IOException("模组存档路径过长。");
+        if(stateSize>0xfe0) throw new IOException("模组存档路径过长。");
         byte[] profileCode=Resource("fullscreen_profile.bin"), glow=Resource("conditional_glow.bin");
         const int glowOffset=0x400;
         if(profileCode.Length>glowOffset)throw new InvalidDataException("模组代码段重叠。");
-        byte[] screen=new byte[glowOffset+glow.Length];
+        const int settingsOffset=0xa00;
+        byte[] settings=Resource("progress_settings.bin");
+        if(glowOffset+glow.Length>settingsOffset) throw new InvalidDataException("设置模块与卡牌光效模块重叠。");
+        string ratesFile=Path.Combine(Path.GetDirectoryName(pinFile),"progress-rates.bin");
+        byte[] ratesPath=Encoding.Unicode.GetBytes(ratesFile+"\0");
+        byte[] ratesStage=Encoding.Unicode.GetBytes(ratesFile+".tmp\0");
+        int pathsOffset=settingsOffset+settings.Length;
+        byte[] screen=new byte[pathsOffset+4+ratesPath.Length+ratesStage.Length];
+        Put(screen,settingsOffset,settings);
+        Int(screen,pathsOffset,ratesPath.Length);
+        Put(screen,pathsOffset+4,ratesPath);
+        Put(screen,pathsOffset+4+ratesPath.Length,ratesStage);
         Put(screen,0,profileCode);Put(screen,glowOffset,glow);
         const int screenVA=CodeVA+0x2000;
         int screenRawSize=(screen.Length+511)&~511, dataOffset=SectionOffset+rawSize, screenOffset=dataOffset+stateRawSize;
@@ -154,33 +178,32 @@ class HellcardQol {
         Branch(b,0x127be9,0x5287e9,CodeVA+0x2e9,0xe8);
         Branch(b,0x1b5ede,0x5b6ade,CodeVA+0x312,0xe9);
         Branch(b,0x1a1279,0x5a1e79,CodeVA+0x353,0xe9);
+        Func<int,int> awardEntry=i=>CodeVA+BitConverter.ToInt32(victory,4*i);
+        Func<int,int> settingsEntry=i=>screenVA+settingsOffset+BitConverter.ToInt32(settings,5+4*i);
+        Branch(b,0x489aec,0x88a6ec,settingsEntry(1),0xe9);
+        Branch(b,0x48a6c7,0x88b2c7,settingsEntry(0),0xe9);
         // Both result paths credit class unlock XP. The second also records unscaled score.
-        Branch(b,0x5f40ca,0x9f4cca,CodeVA+0x17a,0xe8);
+        Branch(b,0x5f40ca,0x9f4cca,awardEntry(2),0xe8);
         b[0x5f40cf]=b[0x5f40d0]=0x90;
-        Branch(b,0x5f40d3,0x9f4cd3,CodeVA+0x17a,0xe8);
+        Branch(b,0x5f40d3,0x9f4cd3,awardEntry(2),0xe8);
         b[0x5f40d8]=b[0x5f40d9]=0x90;
-        Branch(b,0x3f1c90,0x7f2890,CodeVA+0x185,0xe8);
-        // Keep the first min(count, 6) entries of the stock shuffled torment pool.
-        const byte tormentRewardLimit=6;
-        b[0x57ca71]=tormentRewardLimit;    // cmp ecx, 6
-        b[0x57ca73]=0x3f;                 // jbe 0x97d6b3: use the existing end, even if empty
-        b[0x57ca76]=tormentRewardLimit*4; // lea edi, [edx + 6 * sizeof(pointer)]
+        Branch(b,0x3f1c90,0x7f2890,awardEntry(3),0xe8);
+        Branch(b,0x57ca6f,0x97d66f,awardEntry(1),0xe9);
         // Add a read/execute-only section without modifying any existing section layout.
         int h=0x360;Put(b,h,Bytes(".hcqol"));Int(b,h+8,section.Count);Int(b,h+12,CodeVA-0x400000);
         Int(b,h+16,rawSize);Int(b,h+20,SectionOffset);Int(b,h+36,0x60000020);
         // The affordability check and mouse gesture share a UI-thread data page.
-        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,stateSize);Int(b,h+12,CodeVA-0x400000+4096);
+        h+=40;Put(b,h,Bytes(".hqdata"));Int(b,h+8,0xfe8);Int(b,h+12,CodeVA-0x400000+4096);
         Int(b,h+16,stateRawSize);Int(b,h+20,SectionOffset+rawSize);Int(b,h+36,unchecked((int)0xc0000040));
         h+=40;Put(b,h,Bytes(".hqdisp"));Int(b,h+8,screen.Length);Int(b,h+12,screenVA-0x400000);
         Int(b,h+16,screenRawSize);Int(b,h+20,screenOffset);Int(b,h+36,0x60000020);
         b[0x17e]=9;Int(b,0x190+4,BitConverter.ToInt32(b,0x190+4)+rawSize+screenRawSize);
         Int(b,0x190+8,BitConverter.ToInt32(b,0x190+8)+stateRawSize);
         Int(b,0x190+56,screenVA-0x400000+((screen.Length+4095)&~4095));Int(b,0x190+64,0);
-        // Original setter and dirty flag are retained. The helper returns ZF when no award is due.
-        Branch(b,0x549838,0x94a438,CodeVA,0xe8);Put(b,0x54983d,new byte[]{0x74,0x1a,0x90});
-        b[0x592ed2]=9;b[0x592eee]=9;
-        Branch(b,0x592efc,0x993afc,CodeVA+0x72,0xe8);b[0x592f01]=0x90;
-        Branch(b,0x593218,0x993e18,CodeVA+0x9e,0xe9);
+        Branch(b,0x549838,0x94a438,awardEntry(0),0xe9);
+        // v1.0 wrote format 9 with the original format 8 layout. Accept
+        // both versions. New saves use the stock writer, with no seed or floor.
+        b[0x592eee]=9;
         Array.Clear(b,0xab4c34,16);Put(b,0xab4c34,Bytes(ProfileFolder));
         Put(b,0xaa297c,Bytes("qol_memstr"));
         // Once a monster passes the native hover checks, show its tooltip this frame.
@@ -263,15 +286,14 @@ class HellcardQol {
         string from=Path.Combine(Path.GetDirectoryName(root),"R2G_Hellcard");
         Directory.CreateDirectory(stage);
         if(Directory.Exists(from)) CopyProfile(from,stage);
-        File.WriteAllText(Path.Combine(stage,Marker),string.Join(",",Order()));
+        File.WriteAllText(Path.Combine(stage,Marker),string.Join(",",LegacyOptionOrder()));
         Directory.Move(stage,root);
     }
     static void Prepare(string dir,string profile) {
         byte[] original=File.ReadAllBytes(Path.Combine(dir,"HELLCARD.exe"));
         if(Hash(original)!=OriginalHash) throw new InvalidDataException("正式版文件与已验证版本不匹配。");
         InitProfile(profile);
-        var order=File.ReadAllText(Path.Combine(profile,Marker)).Split(',').Select(int.Parse).ToArray();
-        byte[] copy=Build(original,order);
+        byte[] copy=Build(original);
         PrepareEffects(dir);
         string path=Path.Combine(dir,CopyName);
         if(File.Exists(path)) {

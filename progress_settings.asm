@@ -241,7 +241,7 @@ apply_shift:
  movss [eax+0x38], xmm0
 position_skip:
  inc esi
- cmp esi, 9
+ cmp esi, 10
  jb position_next
  ret
 
@@ -294,6 +294,9 @@ groups:
  .long level_name, reward_name, xp_name
 labels:
  .long level_label, reward_label, xp_label
+ .long heading_name
+heading_name:
+ .asciz "QolHeading"
 menu_name:
  .asciz "QolMenu"
 level_name:

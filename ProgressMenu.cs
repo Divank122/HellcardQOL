@@ -49,6 +49,7 @@ internal static class ProgressMenu {
         int insert = Find(frame, "BodGUIFrameParam") - 8;
         int template = Find(frame, "Back") + "Back".Length;
         int slider = Find(frame, "CameraSensitivity") + "CameraSensitivity".Length;
+        int heading = Find(frame, "Camera separator") + "Camera separator".Length;
         int label = Find(frame, "CameraSensitivityLabel") + "CameraSensitivityLabel".Length;
         int bottom = Find(frame, "Bottom") + "Bottom".Length;
         float width = BitConverter.ToSingle(frame, bottom + 17);
@@ -63,17 +64,21 @@ internal static class ProgressMenu {
             throw new InvalidDataException("无法识别游戏设置菜单布局。");
         bool chinese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
         string[] captions = chinese
-            ? new[] { "苦痛等级解锁  ×1", "苦痛选项奖励  ×1", "职业解锁经验  ×1" }
-            : new[] { "Torment levels  ×1", "Torment option rewards  ×1", "Class unlock XP  ×1" };
+            ? new[] { "苦痛等级解锁速度  ×1", "苦痛选项解锁速度  ×1", "职业经验解锁速度  ×1" }
+            : new[] { "Torment level unlock rate  ×1", "Torment option unlock rate  ×1", "Class unlock XP rate  ×1" };
         string[] names = { "QolLevel", "QolReward", "QolXp" };
         using (var stream = new MemoryStream())
         using (var writer = new BinaryWriter(stream)) {
             // Center the two footer controls as a pair in the normal and large layouts.
             Buffer.BlockCopy(BitConverter.GetBytes(width / 2 + 6f), 0, frame, template + 5, 4);
             writer.Write(frame, 0, first - 4);
-            writer.Write(15);
+            writer.Write(16);
             writer.Write(frame, first, insert - first);
             WriteWidget(writer, frame, "GUIButton", template, 120, "QolMenu", "QOL", width / 2 - 206f, footerY, 200f);
+            WriteWidget(writer, frame, "GUISeparator", heading, 127, "QolHeading",
+                        chinese ? "内容解锁速度倍率调整" : "Content Unlock Rates",
+                        8192f + BitConverter.ToSingle(frame, heading + 5), 135f,
+                        BitConverter.ToSingle(frame, heading + 17));
             // The stock controls are already in the output stream. Change only
             // the template used for subsequent copies (six stops, initial index zero).
             Buffer.BlockCopy(BitConverter.GetBytes(6), 0, frame, slider + 59, 4);

@@ -73,16 +73,12 @@ rates_ready:
 
 ; Commit all three settings together. The display and the payout code
 ; see the new values only after the file was successfully replaced.
-save_next:
+save_rate:                           ; ECX = row, DL = requested multiplier
  pushad
  mov eax, [ebx+rates]
  push eax
  mov esi, esp
- inc byte ptr [esi+ecx]
- cmp byte ptr [esi+ecx], 6
- jbe next_ready
- mov byte ptr [esi+ecx], 1
-next_ready:
+ mov [esi+ecx], dl
  lea edi, [ebx+paths+4]
  add edi, [ebx+paths]
  push 0
@@ -162,7 +158,7 @@ bind_menu:
  mov byte ptr [ebx+page_open], 0
  xor esi, esi
 bind_next:
- mov eax, [ebx+buttons+esi*4]
+ mov eax, [ebx+controls+esi*4]
  add eax, ebx
  call find_widget
  test eax, eax
@@ -182,12 +178,21 @@ bind_skip:
  pop edi
  jmp 0x88b2cc
 
-; The new buttons carry literal captions. GUIWidget::GetText returns
+; The labels carry literal captions. GUIWidget::GetText returns
 ; the live MSVC string. Its final ASCII digit has a fixed byte length.
 refresh_values:
  xor esi, esi
 caption_loop:
- mov eax, [ebx+buttons+4+esi*4]
+ mov eax, [ebx+controls+4+esi*4]
+ add eax, ebx
+ call find_widget
+ test eax, eax
+ jz caption_label
+ movzx ecx, byte ptr [ebx+rates+esi]
+ dec ecx
+ mov [eax+0xcc], ecx               ; native GUISlider zero-based position
+caption_label:
+ mov eax, [ebx+labels+esi*4]
  add eax, ebx
  call find_widget
  test eax, eax
@@ -236,7 +241,7 @@ apply_shift:
  movss [eax+0x38], xmm0
 position_skip:
  inc esi
- cmp esi, 6
+ cmp esi, 9
  jb position_next
  ret
 
@@ -254,7 +259,21 @@ handle_event:
  sub ecx, 121
  cmp ecx, 2
  ja original
- call save_next
+ mov ebp, ecx
+ mov eax, [ebx+controls+4+ebp*4]
+ add eax, ebx
+ call find_widget
+ test eax, eax
+ jz handled
+ mov edx, [eax+0xcc]
+ cmp edx, 5
+ ja refresh
+ inc edx
+ cmp dl, [ebx+rates+ebp]
+ je handled
+ mov ecx, ebp
+ call save_rate
+refresh:
  call refresh_values
  jmp handled
 toggle:
@@ -268,11 +287,13 @@ original:
  add eax, -100
  jmp 0x88a6f2
 
-buttons:
+controls:
  .long menu_name, level_name, reward_name, xp_name
 groups:
  .long stock_buttons, stock_separators, stock_slider
  .long level_name, reward_name, xp_name
+labels:
+ .long level_label, reward_label, xp_label
 menu_name:
  .asciz "QolMenu"
 level_name:
@@ -281,6 +302,12 @@ reward_name:
  .asciz "QolReward"
 xp_name:
  .asciz "QolXp"
+level_label:
+ .asciz "QolLevelLabel"
+reward_label:
+ .asciz "QolRewardLabel"
+xp_label:
+ .asciz "QolXpLabel"
 stock_buttons:
  .asciz "Buttons"
 stock_separators:

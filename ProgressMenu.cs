@@ -3,8 +3,7 @@ using System.IO;
 using System.Text;
 using System.Globalization;
 
-// Add four standard GUIButtons to the native options frame using the game's
-// own Back button as the style template for each interface size.
+// Reuse the stock Back button, camera label and sensitivity slider for both UI sizes.
 internal static class ProgressMenu {
     static int Find(byte[] data, string name) {
         byte[] key = Encoding.ASCII.GetBytes(name);
@@ -23,13 +22,13 @@ internal static class ProgressMenu {
         writer.Write(bytes);
     }
 
-    static void Button(BinaryWriter writer, byte[] frame, int template, int id,
-                       string name, string caption, float x, float y, float width) {
+    static void WriteWidget(BinaryWriter writer, byte[] frame, string type, int template, int id,
+                            string name, string caption, float x, float y, float width) {
         int size = BitConverter.ToInt32(frame, template);
         int oldCaption = BitConverter.ToInt32(frame, template + 29);
         int tail = template + 34 + oldCaption;
         writer.Write(new byte[] { 0x63, 0x55, 0x67, 1 }); // top-level frame object
-        WriteString(writer, "GUIButton");
+        WriteString(writer, type);
         writer.Write(0x514f0000 + id); // unique object reference inside this frame
         WriteString(writer, name);
         writer.Write(size - oldCaption + Encoding.UTF8.GetByteCount(caption));
@@ -38,7 +37,7 @@ internal static class ProgressMenu {
         writer.Write(y);
         writer.Write(0f);
         writer.Write(width);
-        writer.Write(40f);
+        writer.Write(BitConverter.ToSingle(frame, template + 21));
         writer.Write(id);
         WriteString(writer, caption);
         writer.Write((byte)0); // literal text, not a localization key
@@ -49,13 +48,18 @@ internal static class ProgressMenu {
         int first = Find(frame, "GUISpriteWidget") - 8;
         int insert = Find(frame, "BodGUIFrameParam") - 8;
         int template = Find(frame, "Back") + "Back".Length;
+        int slider = Find(frame, "CameraSensitivity") + "CameraSensitivity".Length;
+        int label = Find(frame, "CameraSensitivityLabel") + "CameraSensitivityLabel".Length;
         int bottom = Find(frame, "Bottom") + "Bottom".Length;
         float width = BitConverter.ToSingle(frame, bottom + 17);
         float footerY = BitConverter.ToSingle(frame, bottom + 9) + BitConverter.ToSingle(frame, template + 9);
         if (BitConverter.ToInt32(frame, first - 4) != 8 ||
             BitConverter.ToInt32(frame, first) != 0x01675563 ||
             BitConverter.ToInt32(frame, insert) != 0x01675563 ||
-            BitConverter.ToInt32(frame, template + 29) != 4)
+            BitConverter.ToInt32(frame, template + 29) != 4 ||
+            BitConverter.ToInt32(frame, slider + 29) != 0 ||
+            BitConverter.ToInt32(frame, slider + 59) != 81 ||
+            BitConverter.ToInt32(frame, slider + 63) != 30)
             throw new InvalidDataException("无法识别游戏设置菜单布局。");
         bool chinese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
         string[] captions = chinese
@@ -67,12 +71,20 @@ internal static class ProgressMenu {
             // Center the two footer controls as a pair in the normal and large layouts.
             Buffer.BlockCopy(BitConverter.GetBytes(width / 2 + 6f), 0, frame, template + 5, 4);
             writer.Write(frame, 0, first - 4);
-            writer.Write(12);
+            writer.Write(15);
             writer.Write(frame, first, insert - first);
-            Button(writer, frame, template, 120, "QolMenu", "QOL", width / 2 - 206f, footerY, 200f);
-            for (int i = 0; i < names.Length; i++)
-                Button(writer, frame, template, 121 + i, names[i], captions[i],
-                       8192f + 36f, 190f + i * 78f, width - 72f);
+            WriteWidget(writer, frame, "GUIButton", template, 120, "QolMenu", "QOL", width / 2 - 206f, footerY, 200f);
+            // The stock controls are already in the output stream. Change only
+            // the template used for subsequent copies (six stops, initial index zero).
+            Buffer.BlockCopy(BitConverter.GetBytes(6), 0, frame, slider + 59, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(0), 0, frame, slider + 63, 4);
+            for (int i = 0; i < names.Length; i++) {
+                float y = 180f + 116f * i;
+                WriteWidget(writer, frame, "GUITextWidget", label, 124 + i, names[i] + "Label",
+                            captions[i], 8192f + 60f, y, width - 120f);
+                WriteWidget(writer, frame, "GUISlider", slider, 121 + i, names[i],
+                            "", 8192f + 60f, y + 42f, width - 120f);
+            }
             writer.Write(frame, insert, frame.Length - insert);
             return stream.ToArray();
         }
